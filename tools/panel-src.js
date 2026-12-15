@@ -19,15 +19,9 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 setPersistence(auth, browserLocalPersistence);
 
-function spaceCode() {
-  let c = localStorage.getItem('bloom-panel-space');
-  if (!c) {
-    const a = new Uint8Array(12); crypto.getRandomValues(a);
-    c = Array.from(a, (b) => b.toString(36).padStart(2, '0')).join('').slice(0, 20);
-    localStorage.setItem('bloom-panel-space', c);
-  }
-  return c;
-}
+// The space code is derived from Yağız's account, so the panel works the same on every device.
+let currentUid = null;
+function spaceCode() { return 'b' + currentUid; }
 const appUrl = () => new URL('./?k=' + spaceCode(), location.href).href;
 
 let unsub = null;
@@ -50,6 +44,7 @@ function renderLogin(err) {
 const QUICK = ['Seni seviyorum 💕', 'Bugün harika geçecek ✨', 'Su içmeyi unutma 💧', 'Seninle gurur duyuyorum 🌸', 'Çalışırken mola vermeyi unutma ☕', 'İyi geceler, tatlı rüyalar 🌙'];
 
 function renderPanel(user) {
+  currentUid = user.uid;
   $('#app').innerHTML = `
     <div class="top"><div><h1 class="hello" style="font-size:24px">💌 Bloom Panel</h1><div class="sub">${esc(user.email)}</div></div>
       <button class="btn ghost" id="out">Çıkış</button></div>
