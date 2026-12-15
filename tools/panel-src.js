@@ -34,15 +34,16 @@ let unsub = null;
 function renderLogin(err) {
   if (unsub) { unsub(); unsub = null; }
   $('#app').innerHTML = `
-    <div class="card"><h1 class="hello" style="font-size:24px">💌 Bloom Panel</h1>
+    <form class="card" id="lf"><h1 class="hello" style="font-size:24px">💌 Bloom Panel</h1>
     <div class="sub">Dilara’ya not ve görev gönder</div>
     <label class="f">E-posta</label><input class="inp" id="em" type="email" autocomplete="username">
     <label class="f">Şifre</label><input class="inp" id="pw" type="password" autocomplete="current-password">
     ${err ? `<div class="small mt" style="color:#e0557a">${esc(err)}</div>` : ''}
-    <button class="btn block mt" id="login">Giriş yap</button></div>`;
-  $('#login').onclick = async () => {
+    <button class="btn block mt" id="login" type="submit">Giriş yap</button></form>`;
+  $('#lf').onsubmit = async (e) => {
+    e.preventDefault();
     try { await signInWithEmailAndPassword(auth, $('#em').value.trim(), $('#pw').value); }
-    catch (e) { renderLogin('Giriş olmadı: ' + (e.code || e.message)); }
+    catch (e) { renderLogin(e.code === 'auth/invalid-credential' ? 'E-posta ya da şifre yanlış.' : 'Giriş olmadı: ' + (e.code || e.message)); }
   };
 }
 
