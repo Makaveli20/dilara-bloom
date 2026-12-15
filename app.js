@@ -65,6 +65,8 @@
       duration: 'Süre (dk)', none: 'Yok', startTimer: 'Zamanlayıcıyı başlat', timeUp: 'Süre doldu! 🎉',
       petTitle: '{pet} ve rozetler', level: 'Seviye', badges: 'Rozetler', newBadge: 'Yeni rozet: ', levelUp: '{pet} seviye atladı! Seviye ', petHint: 'Alışkanlıkların, serilerin, görevlerin ve odak seansların {pet} için XP demek. XP biriktikçe büyür ve yeni aksesuarlar kazanır!',
       challenges: 'Meydan okumalar', chStart: 'Katıl', chLeave: 'Bırak', chDoneLbl: 'Tamamlandı 🥇', chToday: 'Bugün yaptım', chComplete: 'Meydan okuma tamamlandı! 🥇', chHint: 'Kendini dene! Her gün yaptığında işaretle. Aynı anda birden fazlasına katılabilirsin.', dayN: 'gün',
+      pairTitle: '{from} bağlantısı', pairHint: '{from}’ın panelindeki bağlantı kodunu yaz.', pairedOn: 'Bağlı ✅ {from} not gönderince burada görünecek.', pairCode: 'Bağlantı kodu', pairedOk: '{from} ile bağlandı!',
+      fromTitle: '{from}’dan 💌', fromNew: '{from}’dan yeni bir not var 💌', fromTask: '{from} bir görev ekledi 📝', loveBack: 'Kalp gönder 💗', loved: 'Kalbin gitti 💗', olderNotes: 'Önceki notlar',
       tipTitle: 'Günün notu 💌', choosePet: 'Arkadaşını seç', bunny: 'Tavşan', llama: 'Lama', capy: 'Kapibara', stages: ['Bebek', 'Yavru', 'Genç', 'Süperstar'],
       target: 'Günlük hedef (kaç kez?)', unit: 'Birim (isteğe bağlı)', unitPh: 'örn. bardak',
       rewards: 'Hediyeler', petName: 'Tavşanın adı',
@@ -123,6 +125,8 @@
       duration: 'Duration (min)', none: 'None', startTimer: 'Start timer', timeUp: 'Time’s up! 🎉',
       petTitle: '{pet} & badges', level: 'Level', badges: 'Badges', newBadge: 'New badge: ', levelUp: '{pet} levelled up! Level ', petHint: 'Your habits, streaks, tasks and focus sessions are XP for {pet}. With more XP it grows and unlocks new accessories!',
       challenges: 'Challenges', chStart: 'Join', chLeave: 'Leave', chDoneLbl: 'Completed 🥇', chToday: 'Did it today', chComplete: 'Challenge complete! 🥇', chHint: 'Test yourself! Check in each day you do it. You can join several at once.', dayN: 'days',
+      pairTitle: 'Link with {from}', pairHint: 'Enter the link code from {from}’s panel.', pairedOn: 'Linked ✅ Notes from {from} will show up here.', pairCode: 'Link code', pairedOk: 'Linked with {from}!',
+      fromTitle: 'From {from} 💌', fromNew: 'New note from {from} 💌', fromTask: '{from} added a task 📝', loveBack: 'Send a heart 💗', loved: 'Heart sent 💗', olderNotes: 'Earlier notes',
       tipTitle: 'Note of the day 💌', choosePet: 'Choose your buddy', bunny: 'Bunny', llama: 'Llama', capy: 'Capybara', stages: ['Baby', 'Little one', 'Teen', 'Superstar'],
       target: 'Daily target (how many times?)', unit: 'Unit (optional)', unitPh: 'e.g. glasses',
       rewards: 'Rewards', petName: 'Bunny’s name',
@@ -190,6 +194,8 @@
       timer: null,
       journey: null,
       journeysDone: [],
+      inbox: [],
+      inboxSeen: {},
       challenges: [],
       challengesDone: [],
       lettersRead: {},
@@ -628,6 +634,42 @@
     snd = { type: want, src, lfo };
   }
 
+  /* ---------- notes & tasks sent remotely ---------- */
+  // Items: { id, type: 'note' | 'task', text, date?, time?, from?, at }
+  // The remote source is plugged in via window.BLOOM_REMOTE (see remote.js); without it this does nothing.
+  const fromName = () => (window.BLOOM_REMOTE && window.BLOOM_REMOTE.fromName) || 'Yağız';
+  function applyInbox(items, quiet) {
+    let changed = false, newNote = null, newTask = null;
+    (items || []).forEach((it) => {
+      if (!it || !it.id || S.inboxSeen[it.id]) return;
+      S.inboxSeen[it.id] = Date.now(); changed = true;
+      if (it.type === 'task') {
+        S.tasks.push({ id: 'r-' + it.id, title: String(it.text || '').slice(0, 120), date: it.date || ymd(), time: it.time || '', priority: 1, remind: !!it.time, done: false, from: it.from || fromName() });
+        newTask = it;
+      } else {
+        S.inbox.unshift({ id: it.id, text: String(it.text || '').slice(0, 1000), from: it.from || fromName(), at: it.at || Date.now(), date: it.date || ymd() });
+        newNote = it;
+      }
+    });
+    if (!changed) return;
+    S.inbox = S.inbox.slice(0, 60);
+    save(); render();
+    if (quiet) return;
+    if (newNote) { const m = t('fromNew', { from: newNote.from || fromName() }); toast(m); notify(m, String(newNote.text || '').slice(0, 120), 'bloom-from'); confetti(60); }
+    else if (newTask) { const m = t('fromTask', { from: newTask.from || fromName() }); toast(m); notify(m, String(newTask.text || ''), 'bloom-from'); }
+  }
+  function fromCard() {
+    const n = S.inbox[0];
+    if (!n || daysBetween(n.date, ymd()) > 2) return '';
+    return `<div class="card fromcard">
+      <div class="small" style="font-weight:800;color:var(--pink-d)">${t('fromTitle', { from: esc(n.from) })}</div>
+      <div class="fromtxt">${esc(n.text)}</div>
+      <div class="row mt"><span class="small grow">${new Date(n.at).toLocaleString(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span>
+      ${S.inbox.length > 1 ? `<button class="btn ghost" style="padding:6px 8px" data-act="oldnotes">${t('olderNotes')}</button>` : ''}
+      <button class="btn ${n.loved ? 'alt' : ''}" style="padding:9px 14px" data-act="loveback" data-id="${esc(n.id)}">${n.loved ? t('loved') : t('loveBack')}</button></div>
+    </div>`;
+  }
+
   /* ---------- challenges & daily tip ---------- */
   const chById = (id) => (C.challenges || []).find((c) => c.id === id);
   function challengeRows() {
@@ -759,6 +801,7 @@
       <div class="card hero">${mascot(74, p.total && p.done === p.total ? 'happy' : 'happy')}
         <div class="grow"><div class="quote">${esc(quoteOfDay())}</div><div class="qby">${t('quoteBy')}</div>
         <button class="lvl" data-act="more" data-k="pet" data-go="1">${{ bunny: '🐰', llama: '🦙', capy: '🦫' }[S.settings.pet] || '🐰'} ${esc(S.settings.petName)} · ${t('level')} ${petLevel().level}<i style="width:${petLevel().pct}%"></i></button></div></div>
+      ${fromCard()}
       ${journeyCard()}
       <div class="row" style="justify-content:space-between;margin-top:4px">
         <button class="iconbtn" data-act="shiftday" data-n="-7">‹</button>
@@ -1105,6 +1148,11 @@
         </div>
         <button class="btn danger block mt" data-act="reset">${t('resetData')}</button>
       </div>
+      ${window.BLOOM_FIREBASE_CONFIG && window.BLOOM_FIREBASE_CONFIG.apiKey ? `<div class="card">
+        <div style="font-weight:800">💌 ${t('pairTitle', { from: fromName() })}</div>
+        <div class="small mt">${localStorage.getItem('bloom-space') ? t('pairedOn', { from: fromName() }) : t('pairHint', { from: fromName() })}</div>
+        <div class="row mt"><input class="inp grow" id="spair" maxlength="40" placeholder="${t('pairCode')}" value="${esc(localStorage.getItem('bloom-space') || '')}"><button class="btn lav" data-act="pair">${t('save')}</button></div>
+      </div>` : ''}
       <div class="center small">Dilara’s Bloom · ${t('version')} 1.1 · 💕</div>`;
   }
 
@@ -1445,6 +1493,19 @@
     chjoin: ({ id }) => { S.challenges = (S.challenges || []).filter((x) => x.id !== id); S.challenges.push({ id, start: ymd(), log: {} }); save(); render(); toast('🥇 ' + chById(id).name[li()]); },
     chleave: ({ id }) => { S.challenges = S.challenges.filter((x) => x.id !== id); save(); render(); },
     chcheck: ({ id }) => chCheck(id),
+    pair: () => {
+      const v = ($('#spair') || {}).value || '';
+      if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.pair) window.BLOOM_REMOTE.pair(v.trim(), applyInbox);
+      else if (v.trim()) localStorage.setItem('bloom-space', v.trim()); else localStorage.removeItem('bloom-space');
+      render(); if (v.trim()) toast('💌 ' + t('pairedOk', { from: fromName() }));
+    },
+    loveback: ({ id }) => {
+      const n = S.inbox.find((x) => x.id === id); if (!n || n.loved) return;
+      n.loved = Date.now(); save(); render(); confetti(40);
+      if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.sendHeart) window.BLOOM_REMOTE.sendHeart(id);
+    },
+    oldnotes: () => openModal(`<h3>💌 ${t('olderNotes')}</h3>${S.inbox.map((n) => `<div class="card"><div class="small" style="font-weight:800">${esc(n.from)} · ${new Date(n.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })} ${n.loved ? '💗' : ''}</div><div class="fromtxt" style="font-size:15px">${esc(n.text)}</div></div>`).join('')}
+      <div class="actions"><button class="btn" data-act="close">${t('close')}</button></div>`),
     pickpet: ({ p }) => {
       const old = S.settings.pet || 'bunny';
       if (!S.settings.petName || S.settings.petName === PET_DEFAULT_NAMES[old]) S.settings.petName = PET_DEFAULT_NAMES[p];
@@ -1551,15 +1612,18 @@
     });
   }
   const params = new URLSearchParams(location.search);
+  if (params.get('k')) { localStorage.setItem('bloom-space', params.get('k').trim()); setTimeout(() => toast('💌 ' + t('pairedOk', { from: fromName() })), 800); }
   if (params.get('tab') && ['today', 'habits', 'timer', 'goals', 'more'].includes(params.get('tab'))) ui.tab = params.get('tab');
   if (S.timer && S.timer.running && !params.get('tab')) ui.tab = 'timer';
   render._day = ymd();
   syncJourney();
+  window.BLOOM_APPLY_INBOX = applyInbox;
+  if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.start) { try { window.BLOOM_REMOTE.start(applyInbox); } catch (e) { /* remote unavailable */ } }
   if (S.badgesSeen == null) checkRewards(true);
   save();
   render();
   if (params.get('action') === 'newtask') taskForm(null);
-  if (params.has('tab') || params.has('action')) history.replaceState(null, '', location.pathname);
+  if (params.has('tab') || params.has('action') || params.has('k')) history.replaceState(null, '', location.pathname);
   loop();
   checkReminders();
   setInterval(loop, 1000);

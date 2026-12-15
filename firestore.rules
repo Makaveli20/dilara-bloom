@@ -1,0 +1,13 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Notes and tasks for Dilara. Anyone who knows the space code can read them;
+    // only Yağız's account can create or delete; Dilara's app may only set the "heart" field.
+    match /spaces/{space}/items/{id} {
+      allow get, list: if true;
+      allow create, delete: if request.auth != null && request.auth.token.email == 'BURAYA_EPOSTANI_YAZ';
+      allow update: if (request.auth != null && request.auth.token.email == 'BURAYA_EPOSTANI_YAZ')
+        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heart']);
+    }
+  }
+}

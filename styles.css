@@ -283,3 +283,5 @@ body.fs #view { padding-bottom: 30px; }
 .chdays i.on { background: linear-gradient(135deg, #ffd36e, #f5b94a); }
 .tip { margin-top: 18px; background: linear-gradient(135deg, #fffdf2, #fff1f7); align-items: flex-start; }
 .tip .mascot { width: 52px; height: 52px; }
+.fromcard { background: linear-gradient(135deg, #fff0f6, #ffe3ee); border: 2px solid #ffd0e1; }
+.fromtxt { font-size: 17px; font-weight: 700; line-height: 1.45; margin-top: 6px; white-space: pre-wrap; overflow-wrap: anywhere; }

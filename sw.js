@@ -1,6 +1,6 @@
 /* Bloom service worker: offline cache (stale-while-revalidate) and notification clicks. */
-const CACHE = 'bloom-v3';
-const ASSETS = ['./', 'index.html', 'styles.css', 'content.js', 'app.js', 'manifest.webmanifest',
+const CACHE = 'bloom-v4';
+const ASSETS = ['./', 'index.html', 'styles.css', 'firebase-config.js', 'content.js', 'app.js', 'remote.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 
 self.addEventListener('install', (e) => {
@@ -15,9 +15,11 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
-  const key = req.mode === 'navigate' ? 'index.html' : req;
+  const path = new URL(req.url).pathname;
+  const isApp = req.mode === 'navigate' && (path.endsWith('/') || path.endsWith('/index.html'));
+  const key = isApp ? 'index.html' : req;
   e.respondWith(caches.open(CACHE).then(async (cache) => {
-    const cached = await cache.match(key, { ignoreSearch: req.mode === 'navigate' });
+    const cached = await cache.match(key, { ignoreSearch: isApp });
     const fresh = fetch(req).then((res) => {
       if (res && res.ok) cache.put(key, res.clone());
       return res;
