@@ -1,5 +1,5 @@
 /* Bloom service worker: offline cache (stale-while-revalidate) and notification clicks. */
-const CACHE = 'bloom-v5';
+const CACHE = 'bloom-v6';
 const ASSETS = ['./', 'index.html', 'styles.css', 'firebase-config.js', 'content.js', 'app.js', 'remote.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 
@@ -15,6 +15,8 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  // The beta lives in its own folder with its own service worker; never serve it from this cache.
+  if (new URL(req.url).pathname.startsWith(new URL('./beta/', self.registration.scope).pathname)) return;
   const path = new URL(req.url).pathname;
   const isApp = req.mode === 'navigate' && (path.endsWith('/') || path.endsWith('/index.html'));
   const key = isApp ? 'index.html' : req;

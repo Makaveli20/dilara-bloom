@@ -642,6 +642,7 @@
     let changed = false, newNote = null, newTask = null;
     (items || []).forEach((it) => {
       if (!it || !it.id || S.inboxSeen[it.id]) return;
+      if (it.type !== 'task' && it.type !== 'note') return; // newer item types (e.g. surprises) need a newer app
       S.inboxSeen[it.id] = Date.now(); changed = true;
       if (it.type === 'task') {
         S.tasks.push({ id: 'r-' + it.id, title: String(it.text || '').slice(0, 120), date: it.date || ymd(), time: it.time || '', priority: 1, remind: !!it.time, done: false, from: it.from || fromName() });
