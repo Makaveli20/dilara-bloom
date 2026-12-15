@@ -1,5 +1,5 @@
 /* Bloom service worker: offline cache (stale-while-revalidate) and notification clicks. */
-const CACHE = 'bloom-v4';
+const CACHE = 'bloom-v5';
 const ASSETS = ['./', 'index.html', 'styles.css', 'firebase-config.js', 'content.js', 'app.js', 'remote.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 
