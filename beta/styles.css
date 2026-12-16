@@ -189,7 +189,10 @@ body.no-tabs #view { padding-bottom: 32px; }
 .rcard .rs { font-size: 12px; font-weight: 700; color: var(--ink2); }
 .rcard .bar { height: 6px; border-radius: 6px; background: rgba(255,255,255,.55); margin-top: 6px; overflow: hidden; }
 [data-theme="dark"] .rcard .bar { background: rgba(255,255,255,.12); }
-.rcard .bar i { display: block; height: 100%; background: var(--ink); opacity: .5; border-radius: 6px; transition: width .4s; }
+.rcard .bar i { display: block; height: 100%; background: #b89aa8; border-radius: 6px; transition: width .4s; }
+.rcard.morning .bar i { background: #ef9f57; }
+.rcard.afternoon .bar i { background: #5fa3e6; }
+.rcard.evening .bar i { background: #9a7de2; }
 .rcard.done::after { content: "✓"; position: absolute; top: 8px; right: 10px; font-weight: 900; color: var(--mint-ink); font-size: 17px; }
 
 /* ---------- list items ---------- */
