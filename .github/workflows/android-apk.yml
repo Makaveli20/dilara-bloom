@@ -1,5 +1,8 @@
-# Builds the Android app (Bloom.apk) from the v2 beta and publishes it as a GitHub release.
-# The newest APK is always at: https://github.com/Makaveli20/dilara-bloom/releases/latest/download/Bloom.apk
+# Builds the Android app (Bloom.apk) from the v2 beta.
+# Every push that touches the app checks that it still builds; nothing reaches the phone yet, so changes can be
+# previewed in the web beta first. Running the workflow by hand (Actions > Android APK > Run workflow) publishes
+# the APK as a GitHub release, which the installed app then offers as an update.
+# The newest published APK is always at: https://github.com/Makaveli20/dilara-bloom/releases/latest/download/Bloom.apk
 # Signing: the BLOOM_KEY_PASSWORD repository secret (a password the owner picks; nobody else ever sees it).
 # The first signed run creates the app's signing key, encrypts it with that password and commits it as
 # android-app/keystore/bloom-release.p12.enc; later runs decrypt it. Without the secret a run only checks the build.
@@ -109,7 +112,7 @@ jobs:
           ls -la "$RUNNER_TEMP/Bloom.apk"
 
       - name: Publish the release
-        if: env.BLOOM_KEYSTORE != ''
+        if: env.BLOOM_KEYSTORE != '' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

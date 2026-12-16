@@ -8,7 +8,7 @@ plus a few things only an installed app can do:
 - **Home screen widget** (`android/app/src/main/java/com/makaveli20/bloom/BloomWidget.java`):
   today's date and streak, the class going on now or next, the nearest exam, and today's tasks.
   It redraws itself at each class start/end and after midnight, without opening the app.
-- **In-app updates.** Each build is a GitHub release; the app checks the latest release and offers it.
+- **In-app updates.** Each published build is a GitHub release; the app checks the latest release and offers it.
 - Android share sheet for the weekly summary image and the data file, clipboard, status bar colours.
 
 ## How it fits together
@@ -24,8 +24,9 @@ plus a few things only an installed app can do:
 
 ## Building
 
-GitHub Actions builds it on every push that touches `beta/`, `content.js` or `android-app/`
-(or by hand: Actions → Android APK → Run workflow). The signed APK is published as a release:
+GitHub Actions builds it on every push that touches `beta/`, `content.js` or `android-app/`, only to check that it builds:
+changes are previewed in the web beta first. Running the workflow by hand (Actions → Android APK → Run workflow)
+also publishes the signed APK as a release, and the installed app then offers it as an update:
 `https://github.com/Makaveli20/dilara-bloom/releases/latest/download/Bloom.apk`.
 The version is `2.0.<run number>`; the run number is also the Android version code, so every build installs over the last one.
 
