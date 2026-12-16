@@ -2946,7 +2946,8 @@
   }
   const updateReady = () => !!(IS_NATIVE && updateInfo && updateInfo.code > NATIVE.code && updateInfo.url);
   function updateCard() {
-    const later = updateReady() && S.hints['upd-' + updateInfo.code];
+    // "Later" quiets every update for 3 days, so a newer release doesn't bring the card straight back.
+    const later = S.hints.updLater;
     if (!updateReady() || (later && daysBetween(later, ymd()) < 3)) return '';
     return `<section class="card hero teaser row">
       <div class="grow"><div class="card-t">${t('updateReady')}</div><div class="small">${te('updateSub', { v: updateInfo.version })}</div></div>
@@ -3511,7 +3512,7 @@
     battery: () => { if (IS_NATIVE) NATIVE.askBattery(); },
     addwidget: () => addWidget(),
     update: () => { if (updateReady()) NATIVE.openUrl(updateInfo.url); },
-    updatelater: () => { if (updateInfo) { S.hints['upd-' + updateInfo.code] = ymd(); save(); render(); } },
+    updatelater: () => { S.hints.updLater = ymd(); save(); render(); },
     checkupdate: () => checkUpdate(true),
     installnow: async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) { /* dismissed */ } deferredInstall = null; render(); },
     onbnext: () => { onbCollect(); const o = onbState(); o.step = Math.min(ONB_STEPS - 1, o.step + 1); render(); focusFirst(); },

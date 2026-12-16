@@ -285,7 +285,7 @@
     battery: () => { if (IS_NATIVE) NATIVE.askBattery(); },
     addwidget: () => addWidget(),
     update: () => { if (updateReady()) NATIVE.openUrl(updateInfo.url); },
-    updatelater: () => { if (updateInfo) { S.hints['upd-' + updateInfo.code] = ymd(); save(); render(); } },
+    updatelater: () => { S.hints.updLater = ymd(); save(); render(); },
     checkupdate: () => checkUpdate(true),
     installnow: async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) { /* dismissed */ } deferredInstall = null; render(); },
     onbnext: () => { onbCollect(); const o = onbState(); o.step = Math.min(ONB_STEPS - 1, o.step + 1); render(); focusFirst(); },

@@ -152,7 +152,8 @@
   }
   const updateReady = () => !!(IS_NATIVE && updateInfo && updateInfo.code > NATIVE.code && updateInfo.url);
   function updateCard() {
-    const later = updateReady() && S.hints['upd-' + updateInfo.code];
+    // "Later" quiets every update for 3 days, so a newer release doesn't bring the card straight back.
+    const later = S.hints.updLater;
     if (!updateReady() || (later && daysBetween(later, ymd()) < 3)) return '';
     return `<section class="card hero teaser row">
       <div class="grow"><div class="card-t">${t('updateReady')}</div><div class="small">${te('updateSub', { v: updateInfo.version })}</div></div>
