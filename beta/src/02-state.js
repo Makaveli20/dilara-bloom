@@ -55,6 +55,7 @@
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* storage full: nothing else we can do */ }
     scheduleBackup();
+    if (IS_NATIVE) planNative();
   }
 
   // UI-only state (not saved)

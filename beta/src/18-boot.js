@@ -10,7 +10,7 @@
     else if (!modalOpen && !sw && S.onboarded) render();
   });
 
-  if ('serviceWorker' in navigator) {
+  if (!IS_NATIVE && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js', { scope: './' }).then((r) => { swReg = r; }).catch(() => {});
     navigator.serviceWorker.addEventListener('message', (e) => {
       if (e.data && e.data.type === 'open-tab' && e.data.tab && S.onboarded) go(e.data.tab);
@@ -35,6 +35,15 @@
     if (tab && ['school', 'focus', 'growth', 'me'].includes(tab)) go(tab);
     else if (tab === 'timer' || (S.timer && S.timer.running)) go('focus');
     if (params.get('action') === 'newtask') quickAdd();
+  }
+  if (IS_NATIVE) {
+    // Android app: reminders are scheduled with the phone, the widget gets fresh data, taps open the right tab.
+    NATIVE.setChannels({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer') });
+    NATIVE.onAction(nativeAction);
+    NATIVE.onResume(() => { refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
+    NATIVE.onPause(() => { planNative(true); if (S.backup.on) scheduleBackup(true); });
+    refreshNativeState().then(() => planNative(true));
+    setTimeout(() => checkUpdate(false), 4000);
   }
   loop();
   checkReminders();

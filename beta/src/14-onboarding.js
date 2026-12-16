@@ -46,7 +46,7 @@
         next = `<button class="btn block" data-act="onbnext">${o.focus.length ? t('continue') : t('skipForNow')}</button>`;
         break;
       case 5: {
-        const granted = 'Notification' in window && Notification.permission === 'granted';
+        const granted = notifPerm() === 'granted';
         stage = `<div class="center" aria-hidden="true" style="font-size:54px">🔔</div><h1>${t('onbNotifQ')}</h1><p>${t('onbNotifSub')}</p>
           ${granted ? `<p class="pill ok">${t('notifOn')}</p>` : `<button class="btn lav block" data-act="onbnotif">${t('enableNotif')}</button>`}`;
         next = `<button class="btn ${granted ? '' : 'soft'} block" data-act="onbnext">${granted ? t('continue') : t('later')}</button>`;

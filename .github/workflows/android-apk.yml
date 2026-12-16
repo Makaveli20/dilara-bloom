@@ -1,0 +1,103 @@
+# Builds the Android app (Bloom.apk) from the v2 beta and publishes it as a GitHub release.
+# The newest APK is always at: https://github.com/Makaveli20/dilara-bloom/releases/latest/download/Bloom.apk
+# Signing: android-app/keystore/bloom-release.p12.enc is decrypted with the BLOOM_KEY_PASSWORD secret.
+# Without that secret the run only checks that the app builds and publishes nothing.
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'beta/**'
+      - 'content.js'
+      - 'android-app/**'
+      - '.github/workflows/android-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build Bloom.apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      BLOOM_VERSION_CODE: ${{ github.run_number }}
+      BLOOM_VERSION_NAME: 2.0.${{ github.run_number }}
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: android-app/package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Prepare the web files
+        run: npm run www && npx cap sync android
+
+      - name: Unlock the signing key
+        env:
+          BLOOM_KEY_PASSWORD: ${{ secrets.BLOOM_KEY_PASSWORD }}
+        run: |
+          if [ -z "$BLOOM_KEY_PASSWORD" ]; then
+            echo "::warning title=No signing key::Add the BLOOM_KEY_PASSWORD secret (Settings > Secrets and variables > Actions), then run this workflow again. This run only checks that the app builds."
+            exit 0
+          fi
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in keystore/bloom-release.p12.enc -out "$RUNNER_TEMP/bloom.p12" -pass env:BLOOM_KEY_PASSWORD
+          echo "BLOOM_KEYSTORE=$RUNNER_TEMP/bloom.p12" >> "$GITHUB_ENV"
+
+      - name: Build the APK
+        working-directory: android-app/android
+        env:
+          BLOOM_KEY_PASSWORD: ${{ secrets.BLOOM_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace --console=plain \
+            -PbloomVersionCode="$BLOOM_VERSION_CODE" -PbloomVersionName="$BLOOM_VERSION_NAME" 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      - name: Show build errors
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/gradle.log" ]; then
+            grep -E "error:|^e: |What went wrong|Could not|FAILURE|> " "$RUNNER_TEMP/gradle.log" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+          fi
+
+      - name: Check the APK
+        run: |
+          apk=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$apk" "$RUNNER_TEMP/Bloom.apk"
+          bt=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$bt/aapt2" dump badging "$RUNNER_TEMP/Bloom.apk" | head -3
+          if [ -n "$BLOOM_KEYSTORE" ]; then "$ANDROID_HOME/build-tools/$bt/apksigner" verify --print-certs "$RUNNER_TEMP/Bloom.apk" | grep -i "sha-256"; fi
+          ls -la "$RUNNER_TEMP/Bloom.apk"
+
+      - name: Publish the release
+        if: env.BLOOM_KEYSTORE != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          subject=$(git log -1 --pretty=%s)
+          printf 'Bloom %s\n\nTelefona yüklemek için aşağıdaki **Bloom.apk** dosyasına dokun.\n\nSon değişiklik: %s\n' "$BLOOM_VERSION_NAME" "$subject" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$BLOOM_VERSION_NAME" "$RUNNER_TEMP/Bloom.apk" --target "$GITHUB_SHA" \
+            --title "Bloom $BLOOM_VERSION_NAME" --notes-file "$RUNNER_TEMP/notes.md" --latest
+          # keep the ten newest releases; older APKs are never needed (updates install over any version)
+          gh release list --limit 100 --json tagName --jq '.[10:][].tagName' | while read -r tag; do gh release delete "$tag" --yes --cleanup-tag; done

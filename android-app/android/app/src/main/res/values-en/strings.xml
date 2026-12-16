@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_description">Today\'s classes, the next exam and your tasks</string>
+    <string name="widget_title">Today</string>
+    <string name="widget_empty">Open Bloom once to fill this in 🌸</string>
+    <string name="widget_add">Add task</string>
+</resources>

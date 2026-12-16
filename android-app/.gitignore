@@ -1,0 +1,6 @@
+node_modules/
+www/
+*.log
+# the signing key is only ever committed encrypted (see README.md)
+keystore/*.p12
+keystore/*.jks

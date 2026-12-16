@@ -209,6 +209,7 @@
         <button class="petring" data-act="go" data-tab="me" aria-label="${te('petRingAria', { pct: p.pct })}">
           ${ring(p.pct, 66, 6, 'pr')}${mascot(50, { mood: petMood() })}<span class="pct">${p.pct}%</span></button>
       </header>
+      ${updateCard()}
       ${fromCard()}
       ${surpriseRows()}
       ${summaryTeaser()}

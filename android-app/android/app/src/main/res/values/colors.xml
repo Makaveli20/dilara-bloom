@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App background (matches --bg in the web app) -->
+    <color name="bloom_bg">#FFF8FB</color>
+    <color name="colorPrimary">#BD4677</color>
+    <color name="colorPrimaryDark">#BD4677</color>
+    <color name="colorAccent">#BD4677</color>
+
+    <!-- Home screen widget -->
+    <color name="widget_bg">#FFFFF8FB</color>
+    <color name="widget_row">#FFFBEEF4</color>
+    <color name="widget_ink">#FF3F3247</color>
+    <color name="widget_muted">#FF7A6A87</color>
+    <color name="widget_accent">#FFBD4677</color>
+    <color name="widget_track">#FFF3DCE7</color>
+    <color name="widget_fill">#FFEC8DB4</color>
+    <color name="widget_add_bg">#FFBD4677</color>
+    <color name="widget_add_fg">#FFFFFFFF</color>
+</resources>

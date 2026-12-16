@@ -7,7 +7,11 @@
   /* ---------- environment ---------- */
   const IS_BETA = /\/beta\//.test(location.pathname);
   const STORE_KEY = IS_BETA ? 'bloom-beta' : 'bloom-v1';
-  const VERSION = '2.0-beta';
+  // Android app (APK): native.js sets window.BloomNative before this file runs. The web version never has it.
+  const NATIVE = window.BloomNative && window.BloomNative.native ? window.BloomNative : null;
+  const IS_NATIVE = !!NATIVE;
+  const VERSION = IS_NATIVE ? NATIVE.version : '2.0-beta';
+  const NQ = { plan: 0, widget: 0 }; // pending native syncs (timers), declared here so save() can use them from the start
   const ROUTINES = ['morning', 'afternoon', 'evening'];
   const ROUTINE_EMOJI = { morning: '🌅', afternoon: '☀️', evening: '🌙', any: '✨' };
   const EMOJIS = ['💧', '📚', '🧘‍♀️', '🏃‍♀️', '🥗', '😴', '🦷', '📝', '🌞', '🧴', '💊', '🎧', '🌸', '🍎', '☕', '🚶‍♀️',

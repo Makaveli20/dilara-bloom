@@ -11,6 +11,7 @@
     document.documentElement.dataset.theme = th;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', th === 'dark' ? '#17131d' : '#fbe3ee');
+    if (IS_NATIVE) NATIVE.setBars(th === 'dark');
   }
   if (darkMq && darkMq.addEventListener) darkMq.addEventListener('change', () => { if ((S.settings.theme || 'auto') === 'auto') applyTheme(); });
 

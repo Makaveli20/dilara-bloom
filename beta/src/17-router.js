@@ -261,11 +261,12 @@
     backupnow: () => runBackup(true),
     copycode: async () => {
       const c = S.backup.code || '';
-      try { await navigator.clipboard.writeText(c); toast(t('copied')); } catch (e) { toast(c); }
+      try { if (IS_NATIVE) await NATIVE.copy(c); else await navigator.clipboard.writeText(c); toast(t('copied')); } catch (e) { toast(c); }
     },
     restore: () => restoreSheet(),
     export: () => {
       const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
+      if (IS_NATIVE) { NATIVE.shareFile(`bloom-yedek-${ymd()}.json`, blob, t('exportData')).catch(() => toast(t('fileShareFail'))); return; }
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = `bloom-yedek-${ymd()}.json`;
       document.body.appendChild(a); a.click(); a.remove();
@@ -279,6 +280,13 @@
     }),
     demodata: () => confirmSheet(t('demoData'), t('demoConfirm'), t('demoLoad'), () => { loadDemo(); applyTheme(); go('today'); toast(t('demoLoaded')); }),
     replayonb: () => { ui.onb = null; S.onboarded = false; save(); go('today'); },
+    notifsettings: () => { if (IS_NATIVE) NATIVE.openNotifSettings(); },
+    exactsettings: () => { if (IS_NATIVE) NATIVE.openExactSettings(); },
+    battery: () => { if (IS_NATIVE) NATIVE.askBattery(); },
+    addwidget: () => addWidget(),
+    update: () => { if (updateReady()) NATIVE.openUrl(updateInfo.url); },
+    updatelater: () => { if (updateInfo) { S.hints['upd-' + updateInfo.code] = ymd(); save(); render(); } },
+    checkupdate: () => checkUpdate(true),
     installnow: async () => { if (!deferredInstall) return; deferredInstall.prompt(); try { await deferredInstall.userChoice; } catch (e) { /* dismissed */ } deferredInstall = null; render(); },
     onbnext: () => { onbCollect(); const o = onbState(); o.step = Math.min(ONB_STEPS - 1, o.step + 1); render(); focusFirst(); },
     onbback: () => { onbCollect(); const o = onbState(); o.step = Math.max(0, o.step - 1); render(); },

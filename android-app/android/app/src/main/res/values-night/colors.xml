@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bloom_bg">#17131D</color>
+
+    <color name="widget_bg">#FF211A2A</color>
+    <color name="widget_row">#FF2C2236</color>
+    <color name="widget_ink">#FFF2E9F6</color>
+    <color name="widget_muted">#FFA495B0</color>
+    <color name="widget_accent">#FFE889B0</color>
+    <color name="widget_track">#FF3A2E45</color>
+    <color name="widget_fill">#FFE889B0</color>
+    <color name="widget_add_bg">#FFE889B0</color>
+    <color name="widget_add_fg">#FF17131D</color>
+</resources>

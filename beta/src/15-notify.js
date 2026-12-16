@@ -3,8 +3,25 @@
   // implicit: asked on the side of another action (starting the timer, saving a reminder). Then a "blocked" note
   // shows at most once per visit, so it never nags; the explicit buttons in Settings always explain.
   let notifNoted = false;
+  // Android app: the phone's answers, refreshed at start and whenever Bloom comes back to the front.
+  const nativeState = { perm: 'prompt', exact: 'granted', battery: true, widgets: 0, canPin: false };
+  // 'granted' | 'denied' | 'default' | 'none', the same in the browser and in the app
+  function notifPerm() {
+    if (IS_NATIVE) return nativeState.perm === 'granted' ? 'granted' : nativeState.perm === 'denied' ? 'denied' : 'default';
+    return 'Notification' in window ? Notification.permission : 'none';
+  }
+  const normPerm = (p) => (p === 'granted' || p === 'denied' ? p : 'prompt');
   async function askNotif(implicit) {
     const note = (k) => { if (!implicit || !notifNoted) toast(t(k)); notifNoted = true; return false; };
+    if (IS_NATIVE) {
+      nativeState.perm = normPerm(await NATIVE.notifState());
+      if (nativeState.perm === 'denied') return note('notifDeniedApp');
+      if (nativeState.perm !== 'granted') nativeState.perm = normPerm(await NATIVE.requestNotif());
+      const el = $('#nstatus');
+      if (el) el.textContent = notifStatus();
+      if (nativeState.perm === 'granted') { planNative(); return true; }
+      return false;
+    }
     if (!('Notification' in window)) return note('notifUnsupported');
     if (Notification.permission === 'granted') return true;
     if (Notification.permission === 'denied') return note('notifDenied');
@@ -15,6 +32,11 @@
     return p === 'granted';
   }
   async function notify(title, body, tag) {
+    if (IS_NATIVE) {
+      // the timer's end is already scheduled with the phone (see nativeReminders), so it isn't shown twice
+      if (tag !== 'bloom-timer' && notifPerm() === 'granted') NATIVE.notifyNow(title, body, tag);
+      return;
+    }
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const opts = { body, tag, icon: 'icons/icon-192.png', badge: 'icons/badge-96.png', vibrate: S.settings.haptics ? [120, 60, 120] : [], renotify: true };
     try {
@@ -24,8 +46,124 @@
     try { new Notification(title, opts); } catch (e) { /* not allowed here */ }
   }
 
+  /* ---------- Android app: reminders, widget, updates ---------- */
+  // Every reminder of the coming week, handed to the phone so they arrive even when Bloom is closed.
+  // The same rules as checkReminders() below, which the browser version runs while the page is open.
+  function nativeReminders() {
+    const out = [], today = ymd(), now = Date.now();
+    const at = (day, hm) => { const d = parseYmd(day), m = hmToMin(hm); d.setHours(Math.floor(m / 60), m % 60, 0, 0); return d.getTime(); };
+    for (let i = 0; i < 7; i++) {
+      const day = addDays(today, i);
+      tasksOn(day).forEach((x) => {
+        if (x.done || !x.remind || !isHm(x.time)) return;
+        out.push({ key: `t-${x.id}-${day}`, at: at(day, x.time), title: t('reminderTask'), body: `${x.time} · ${x.title}`, tab: 'today' });
+      });
+      ROUTINES.forEach((r) => {
+        const R = S.routines[r];
+        if (!R.remind || !isHm(R.time)) return;
+        const left = routineHabits(r, day).filter((h) => !h.log[day]);
+        if (left.length) out.push({ key: `r-${r}-${day}`, at: at(day, R.time), title: `${ROUTINE_EMOJI[r]} ${t('routineTime', { r: t(r) })}`, body: left.map((h) => `${h.emoji} ${h.name}`).join(' · '), tab: 'today' });
+      });
+      if (S.settings.classRemind) classesOn(day).forEach((c) => {
+        if (!c.c || !isHm(c.start)) return;
+        out.push({ key: `c-${c.id}-${day}`, at: at(day, c.start) - 10 * 60000, title: t('classSoon', { c: c.c.name, n: 10 }), body: [c.start, c.c.room].filter(Boolean).join(' · '), tab: 'school' });
+      });
+    }
+    S.exams.forEach((e) => {
+      if (!e.remind || !isYmd(e.date)) return;
+      const dd = daysBetween(today, e.date);
+      if (dd < 0 || dd > 8) return;
+      out.push({ key: `x-${e.id}-eve`, at: at(addDays(e.date, -1), '20:00'), title: t('examTomorrowN', { s: examTitle(e) }), body: [e.time, e.place].filter(Boolean).join(' · ') || t('goodLuck'), tab: 'school' });
+      const from = isHm(e.time) ? Math.max(hmToMin('07:30'), hmToMin(e.time) - 120) : hmToMin('07:30');
+      out.push({ key: `x-${e.id}-day`, at: at(e.date, minToHm(from)), title: t('examTodayN', { s: examTitle(e) }), body: `${e.time ? e.time + ' · ' : ''}${t('goodLuck')}`, tab: 'school' });
+    });
+    const T = S.timer;
+    if (T && T.running && T.endsAt) {
+      const focus = T.mode === 'focus';
+      const plant = plantFor({ full: true, minutes: Math.round(modeLen('focus') / 60) });
+      out.push({ key: 'bloom-timer', timer: true, at: T.endsAt, title: focus ? t('focusDone', { p: plant }) : t('breakDone'), body: focus ? t('focusDoneBody') : '📚', tab: 'focus' });
+    }
+    return out.filter((x) => x.at > now + 3000).sort((a, b) => a.at - b.at).slice(0, 60);
+  }
+  // Called after every save: waits a moment so a burst of changes becomes one update.
+  function planNative(now) {
+    if (!IS_NATIVE) return;
+    clearTimeout(NQ.plan);
+    NQ.plan = setTimeout(() => {
+      if (notifPerm() === 'granted') NATIVE.sync(nativeReminders());
+      NATIVE.widget(widgetPayload());
+    }, now ? 0 : 1200);
+  }
+  // What the home screen widget shows: a week of days, so it stays right after midnight without opening the app.
+  function widgetPayload() {
+    const today = ymd(), days = {};
+    for (let i = 0; i < 8; i++) {
+      const d = addDays(today, i), date = parseYmd(d);
+      const list = tasksOn(d), open = list.filter((x) => !x.done);
+      days[d] = {
+        l: date.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }),
+        w: date.toLocaleDateString(locale(), { weekday: 'long' }),
+        c: classesOn(d).filter((c) => c.c && isHm(c.start)).map((c) => [c.start, isHm(c.end) ? c.end : minToHm(hmToMin(c.start) + 40), c.c.name, c.c.room || '']),
+        t: [list.length - open.length, list.length, open.slice(0, 4).map((x) => x.title)],
+      };
+    }
+    const exams = S.exams.filter((e) => isYmd(e.date) && e.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+      .slice(0, 5).map((e) => [examTitle(e), e.date, isHm(e.time) ? e.time : '']);
+    return {
+      v: 1, pet: PET_EMOJI[S.settings.pet] || '🐰', streak: currentBestStreak(), days, exams,
+      s: { today: t('today'), now: t('wNow'), next: t('wNext'), tomorrow: t('tomorrow'), exam: t('wExam'), examToday: t('wExamToday'),
+        examTomorrow: t('wExamTomorrow'), inDays: t('wInDays', { n: '{n}' }), tasks: t('wTasks'), noTasks: t('wNoTasks'), allDone: t('wAllDone') },
+    };
+  }
+  async function refreshNativeState() {
+    if (!IS_NATIVE) return;
+    const [perm, exact, battery, w] = await Promise.all([NATIVE.notifState(), NATIVE.exactState(), NATIVE.battery(), NATIVE.widgetInfo()]);
+    const before = JSON.stringify(nativeState);
+    Object.assign(nativeState, { perm: normPerm(perm), exact, battery, widgets: w.count || 0, canPin: !!w.canPin });
+    if (before !== JSON.stringify(nativeState) && ui.tab === 'me' && ui.me === 'settings' && !modalOpen) render();
+  }
+  // A tap on a reminder or on the widget opens the right place.
+  function nativeAction(a) {
+    if (!S.onboarded || !a) return;
+    if (a.action === 'newtask') { go('today'); afterNav(() => quickAdd()); return; }
+    const tab = a.tab || a.action;
+    go(['school', 'focus', 'growth', 'me'].includes(tab) ? tab : 'today');
+  }
+  async function addWidget() {
+    await refreshNativeState();
+    if (nativeState.canPin && (await NATIVE.pinWidget())) return;
+    openModal(`<h2>🧩 ${t('widgetTitle')}</h2><p class="small mt-s">${t('widgetHowTo')}</p>
+      <div class="actions"><button class="btn" data-act="close">${t('ok')}</button></div>`, null, { label: t('widgetTitle') });
+  }
+  // New versions are GitHub releases of this repository; at most one check every 12 hours.
+  let updateInfo = null;
+  async function checkUpdate(force) {
+    if (!IS_NATIVE) return;
+    const last = Number(localStorage.getItem('bloom-update-check') || 0);
+    if (!force && Date.now() - last < 12 * 3600 * 1000) {
+      try { updateInfo = JSON.parse(localStorage.getItem('bloom-update') || 'null'); } catch (e) { updateInfo = null; }
+    } else {
+      const r = await NATIVE.latest();
+      if (r) { localStorage.setItem('bloom-update-check', String(Date.now())); localStorage.setItem('bloom-update', JSON.stringify(r)); updateInfo = r; }
+    }
+    const fresh = !!(updateInfo && updateInfo.code > NATIVE.code);
+    if (force) toast(fresh ? t('updateReady') : t('upToDate'));
+    if (fresh && !modalOpen && (ui.tab === 'today' || (ui.tab === 'me' && ui.me === 'settings'))) render();
+  }
+  const updateReady = () => !!(IS_NATIVE && updateInfo && updateInfo.code > NATIVE.code && updateInfo.url);
+  function updateCard() {
+    const later = updateReady() && S.hints['upd-' + updateInfo.code];
+    if (!updateReady() || (later && daysBetween(later, ymd()) < 3)) return '';
+    return `<section class="card hero teaser row">
+      <div class="grow"><div class="card-t">${t('updateReady')}</div><div class="small">${te('updateSub', { v: updateInfo.version })}</div></div>
+      <button class="btn sm" data-act="update">${t('updateBtn')}</button>
+      <button class="btn ghost sm" data-act="updatelater" aria-label="${t('later')}">✕</button></section>`;
+  }
+
+
   // Runs every 20 seconds while the app is open and whenever it comes back to the foreground.
   function checkReminders() {
+    if (IS_NATIVE) return;
     const now = new Date(), today = ymd(now), nm = now.getHours() * 60 + now.getMinutes();
     let changed = false;
     const within = (m, win) => nm >= m && nm - m <= (win || 60);
@@ -88,6 +226,7 @@
       if (ui.date === lastDay) ui.date = d;
       lastDay = d;
       syncJourney();
+      if (IS_NATIVE) planNative(true);
       if (!modalOpen && !sw) render();
       return;
     }

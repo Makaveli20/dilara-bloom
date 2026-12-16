@@ -12,10 +12,10 @@
       <div class="tiny row between"><span>${P.into} / ${P.need} XP</span><span>${t('toLevel', { n: P.level + 1 })}</span></div>`}
     </section>`;
   }
-  const isStandalone = () => (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  const isStandalone = () => IS_NATIVE || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   function viewMe() {
     const map = { wardrobe: viewWardrobe, calendar: viewCalendar, summary: viewSummary, journal: viewJournal, breathe: viewBreathe, journeys: viewJourneys,
-      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall };
+      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget };
     if (ui.me && map[ui.me]) return map[ui.me]();
     const today = ymd(), month = today.slice(0, 7);
     const stickers = Array.from({ length: parseYmd(today).getDate() }, (_, i) => `${month}-${pad(i + 1)}`).filter((d) => stickerKind(d)).length;
@@ -31,7 +31,8 @@
       ['stats', '📊', t('stats'), t('statsSub')],
       ['settings', '⚙️', t('settings'), t('settingsSub')],
     ];
-    if (!isStandalone()) tiles.push(['install', '📲', t('install'), t('installSub')]);
+    if (IS_NATIVE) tiles.push(['widget', '🧩', t('widgetTitle'), nativeState.widgets ? t('widgetOnHome') : t('widgetTileSub')]);
+    else if (!isStandalone()) tiles.push(['install', '📲', t('install'), t('installSub')]);
     const earned = earnedBadges().length;
     return `
       <div class="top"><div><h1 class="hello">${esc(S.settings.name)} 🎀</h1><div class="sub">${te('meSub')}</div></div></div>
@@ -253,6 +254,7 @@
       const blob = await summaryImage(st);
       const name = `bloom-${st.ws}.png`;
       const file = typeof File === 'function' ? new File([blob], name, { type: 'image/png' }) : null;
+      if (IS_NATIVE) { await NATIVE.shareFile(name, blob, t('sumTitle')); return; }
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: t('sumTitle') });
         return;
@@ -319,16 +321,17 @@
 
   /* settings */
   function notifStatus() {
-    if (!('Notification' in window)) return t('notifUnsupported');
-    if (Notification.permission === 'granted') return t('notifOn');
-    if (Notification.permission === 'denied') return t('notifBlocked');
+    const p = notifPerm();
+    if (p === 'none') return t('notifUnsupported');
+    if (p === 'granted') return t('notifOn');
+    if (p === 'denied') return t('notifBlocked');
     return t('notifOff');
   }
   const swRow = (act, on, label, desc) => `<div class="setrow"><div><div class="lbl">${label}</div>${desc ? `<div class="desc">${desc}</div>` : ''}</div>
     <button class="switch ${on ? 'on' : ''}" data-act="${act}" role="switch" aria-checked="${!!on}" aria-label="${esc(label)}"></button></div>`;
   function viewSettings() {
     // the browser asks only once; after a "block" only the phone's settings can turn notifications back on
-    const nperm = 'Notification' in window ? Notification.permission : 'none';
+    const nperm = notifPerm();
     const st = S.settings;
     const fbOn = !!(window.BLOOM_FIREBASE_CONFIG && window.BLOOM_FIREBASE_CONFIG.apiKey);
     const B = S.backup;
@@ -349,11 +352,14 @@
       <section class="card"><div class="card-t">🔔 ${t('notifications')}</div>
         <p class="small mt-s" id="nstatus">${notifStatus()}</p>
         ${nperm === 'granted' ? `<div class="row wrap"><button class="btn soft sm" data-act="testnotif">${t('testNotif')}</button></div>`
+          : nperm === 'denied' && IS_NATIVE ? `<p class="tiny mt-s">${t('notifHowToApp')}</p><div class="row wrap"><button class="btn sm" data-act="notifsettings">${t('openPhoneSettings')}</button></div>`
           : nperm === 'denied' ? `<p class="tiny mt-s">${t('notifHowTo')}</p>`
           : nperm === 'default' ? `<div class="row wrap"><button class="btn sm" data-act="enablenotif">${t('enableNotif')}</button></div>` : ''}
+        ${IS_NATIVE && nperm === 'granted' && nativeState.exact === 'denied' ? `<p class="tiny mt-s">${t('exactOff')}</p><div class="row wrap"><button class="btn soft sm" data-act="exactsettings">${t('exactOn')}</button></div>` : ''}
+        ${IS_NATIVE && nperm === 'granted' && !nativeState.battery ? `<p class="tiny mt-s">${t('batteryOff')}</p><div class="row wrap"><button class="btn soft sm" data-act="battery">${t('batteryBtn')}</button></div>` : ''}
         ${swRow('classremind', st.classRemind, t('classRemind'), t('classRemindDesc'))}
         <button class="btn soft block mt-s" data-act="routinesettings">⏰ ${t('routineSettings')}</button>
-        <p class="tiny mt">${t('notifHint')}</p></section>
+        <p class="tiny mt">${t(IS_NATIVE ? 'notifHintApp' : 'notifHint')}</p></section>
       <section class="card"><div class="card-t">⏳ ${t('timerLen')}</div>
         <div class="row mt-s">
           <div class="grow"><label class="f" for="sfocus">${t('focus')}</label><input class="inp" type="number" inputmode="numeric" min="1" max="180" id="sfocus" value="${st.focus}"></div>
@@ -377,7 +383,33 @@
         <button class="btn danger block mt" data-act="reset">${t('resetData')}</button></section>
       ${IS_BETA ? `<section class="card flat"><div class="card-t">🧪 ${t('betaTools')}</div><p class="small mt-s">${t('betaToolsDesc')}</p>
         <div class="row wrap"><button class="btn soft sm" data-act="demodata">${t('demoData')}</button><button class="btn soft sm" data-act="replayonb">${t('replayOnb')}</button></div></section>` : ''}
-      <p class="center tiny">Dilara’s Bloom · ${t('version')} ${VERSION} · 💕</p>`;
+      ${IS_NATIVE ? `<section class="card"><div class="card-t">📲 ${t('appUpdates')}</div>
+        <p class="small mt-s">${updateReady() ? te('updateSub', { v: updateInfo.version }) : t('appUpdatesDesc')}</p>
+        <div class="row wrap">${updateReady() ? `<button class="btn sm" data-act="update">${t('updateBtn')}</button>` : `<button class="btn soft sm" data-act="checkupdate">${t('checkUpdates')}</button>`}</div></section>` : ''}
+      <p class="center tiny">Dilara’s Bloom · ${t('version')} ${esc(VERSION)} · 💕</p>`;
+  }
+
+  function viewWidget() {
+    const w = widgetPayload(), day = w.days[ymd()], nowM = nowMin();
+    const cls = day.c.find((c) => hmToMin(c[1]) > nowM);
+    const ex = w.exams[0];
+    const exDays = ex ? daysBetween(ymd(), ex[1]) : 0;
+    const exWhen = !ex ? '' : exDays === 0 ? w.s.examToday : exDays === 1 ? w.s.examTomorrow : w.s.inDays.replace('{n}', exDays);
+    const [done, total, open] = day.t;
+    const has = nativeState.widgets > 0;
+    return `${subHead(t('widgetTitle') + ' 🧩')}
+      <p class="small">${t('widgetDesc')}</p>
+      <div class="wmock" aria-hidden="true">
+        <div class="wm-head"><b>${w.pet} ${esc(w.s.today)}</b><span>${esc(day.l)}</span>${w.streak ? `<em>🔥 ${w.streak}</em>` : ''}</div>
+        ${cls ? `<div class="wm-row"><i>📚 ${esc(hmToMin(cls[0]) <= nowM ? w.s.now : w.s.next)}</i><span>${esc(cls[2])} · ${esc(hmToMin(cls[0]) <= nowM ? cls[0] + '–' + cls[1] : cls[0])}</span></div>` : ''}
+        ${ex ? `<div class="wm-row"><i>📝 ${esc(w.s.exam)}</i><span>${esc(ex[0])} · ${esc(exWhen)}</span></div>` : ''}
+        <div class="wm-tasks"><b>${total ? `✅ ${done}/${total} ${esc(w.s.tasks)}` : esc(w.s.noTasks)}</b>${total ? `<span class="wm-bar"><i style="width:${Math.round((done / total) * 100)}%"></i></span>` : ''}</div>
+        ${total ? `<div class="wm-list">${esc(done >= total ? w.s.allDone : open.join(' · '))}</div>` : ''}
+        <span class="wm-add">+</span>
+      </div>
+      ${has ? `<p class="pill ok">${t('widgetOnHome')}</p>` : ''}
+      <button class="btn block mt" data-act="addwidget">🧩 ${has ? t('widgetAddAnother') : t('widgetAdd')}</button>
+      <p class="tiny mt-s">${t('widgetHowTo')}</p>`;
   }
 
   let deferredInstall = null;

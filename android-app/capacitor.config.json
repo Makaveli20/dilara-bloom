@@ -1,0 +1,19 @@
+{
+  "appId": "com.makaveli20.bloom",
+  "appName": "Bloom",
+  "webDir": "www",
+  "loggingBehavior": "none",
+  "android": {
+    "minWebViewVersion": 80
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_bloom",
+      "iconColor": "#D9568E"
+    }
+  }
+}

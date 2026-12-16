@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Bloom</string>
+    <string name="title_activity_main">Bloom</string>
+    <string name="package_name">com.makaveli20.bloom</string>
+    <string name="custom_url_scheme">com.makaveli20.bloom</string>
+    <string name="widget_description">Bugünün dersleri, en yakın sınav ve görevler</string>
+    <string name="widget_title">Bugün</string>
+    <string name="widget_empty">Bloom\'u bir kez aç, burası dolsun 🌸</string>
+    <string name="widget_add">Görev ekle</string>
+</resources>
