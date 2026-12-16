@@ -131,6 +131,11 @@
     const v4 = { a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' }[lv] || 'i';
     return `${w}’${vowels.includes(last) ? 'n' : ''}${v4}n${tail}`;
   }
+  // English plurals for "1": "1 sessions" -> "1 session", "1 boxes are" -> "1 box is"
+  function enOne(v) {
+    return v.replace(/\b1 (classes|boxes|[a-z]+s)\b( are\b)?/g, (m, w, are) => (/ss$|us$/.test(w) ? m :
+      '1 ' + (w === 'classes' ? 'class' : w === 'boxes' ? 'box' : w.slice(0, -1)) + (are ? ' is' : '')));
+  }
   function t(k, vars) {
     let v = L()[k];
     if (v == null) v = I18N.tr[k];
@@ -146,6 +151,7 @@
           .replace(/\{fromDat\}/g, en ? vars.from : trCase(vars.from, 'dat'));
       }
       Object.keys(vars).forEach((n) => { v = v.split('{' + n + '}').join(vars[n]); });
+      if (en && Number(vars.n) === 1) v = enOne(v);
     }
     return v;
   }
@@ -436,6 +442,7 @@
     if (modalCleanup) { try { modalCleanup(); } catch (e) { /* ignore */ } modalCleanup = null; }
     root.innerHTML = `<div class="overlay" data-act="overlay"><div class="sheet" role="dialog" aria-modal="true"${opts && opts.label ? ` aria-label="${esc(opts.label)}"` : ''}><div class="grab"></div>${html}</div></div>`;
     if (!modalOpen) { history.pushState({ bloom: 'modal' }, ''); modalOpen = true; }
+    document.body.classList.add('modal-open');
     const sheet = root.querySelector('.sheet');
     if (onMount) modalCleanup = onMount(sheet) || null;
     const focusEl = sheet.querySelector('[autofocus]');
@@ -448,6 +455,7 @@
     $('#modal-root').innerHTML = '';
     if (modalOpen && !fromPop) histGo(-1);
     modalOpen = false;
+    document.body.classList.remove('modal-open');
     if (renderAfterModal) { renderAfterModal = false; afterNav(render); }
   }
 

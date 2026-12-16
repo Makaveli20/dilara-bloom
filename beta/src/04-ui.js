@@ -101,6 +101,7 @@
     if (modalCleanup) { try { modalCleanup(); } catch (e) { /* ignore */ } modalCleanup = null; }
     root.innerHTML = `<div class="overlay" data-act="overlay"><div class="sheet" role="dialog" aria-modal="true"${opts && opts.label ? ` aria-label="${esc(opts.label)}"` : ''}><div class="grab"></div>${html}</div></div>`;
     if (!modalOpen) { history.pushState({ bloom: 'modal' }, ''); modalOpen = true; }
+    document.body.classList.add('modal-open');
     const sheet = root.querySelector('.sheet');
     if (onMount) modalCleanup = onMount(sheet) || null;
     const focusEl = sheet.querySelector('[autofocus]');
@@ -113,5 +114,6 @@
     $('#modal-root').innerHTML = '';
     if (modalOpen && !fromPop) histGo(-1);
     modalOpen = false;
+    document.body.classList.remove('modal-open');
     if (renderAfterModal) { renderAfterModal = false; afterNav(render); }
   }
