@@ -1,0 +1,15 @@
+# Bloom's assistant (see README.md). Deployed by .github/workflows/ai-worker.yml with the owner's
+# Cloudflare token; the Claude API key is a Worker secret (ANTHROPIC_API_KEY), never in this file.
+name = "bloom-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+workers_dev = true
+
+[vars]
+# The Claude model and how hard it thinks. Change MODEL to claude-sonnet-5-5 or claude-haiku-5-5 to spend less.
+MODEL = "claude-opus-5-5"
+EFFORT = "low"
+FIREBASE_PROJECT = "dilara-bloom-8bb96"
+# Web app on GitHub Pages, and the Android app (Capacitor serves it from https://localhost).
+ALLOWED_ORIGINS = "https://makaveli20.github.io,https://localhost"

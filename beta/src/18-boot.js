@@ -34,7 +34,7 @@
     const tab = params.get('tab');
     if (tab && ['school', 'focus', 'growth', 'me'].includes(tab)) go(tab);
     else if (tab === 'timer' || (S.timer && S.timer.running)) go('focus');
-    if (params.get('action') === 'newtask') quickAdd();
+    if (params.get('action') === 'newtask') quickAdd('task');
   }
   if (IS_NATIVE) {
     // Android app: reminders are scheduled with the phone, the widget gets fresh data, taps open the right tab.

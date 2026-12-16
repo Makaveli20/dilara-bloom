@@ -134,7 +134,7 @@
   // A tap on a reminder or on the widget opens the right place.
   function nativeAction(a) {
     if (!S.onboarded || !a) return;
-    if (a.action === 'newtask') { go('today'); afterNav(() => quickAdd()); return; }
+    if (a.action === 'newtask') { go('today'); afterNav(() => quickAdd('task')); return; }
     const tab = a.tab || a.action;
     go(['school', 'focus', 'growth', 'me'].includes(tab) ? tab : 'today');
   }

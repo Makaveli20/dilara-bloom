@@ -246,12 +246,13 @@
   // The + sheet: a task (the default) or a note, picked with the tabs on top. Text she typed moves along when she switches.
   function qaModes(mode) {
     const modes = [['task', '✏️ ' + t('qaTask')], ['note', '📝 ' + t('qaNote')]];
+    if (aiReady()) modes.push(['ai', '✨ ' + t('qaAi')]);
     return `<div class="seg qa-seg" role="tablist" aria-label="${t('qaWhat')}">${modes.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === mode}" class="${k === mode ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`;
   }
   function bindQaModes(el, text) {
     $('.qa-seg', el).addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
-      if (b && !b.classList.contains('on')) quickAdd(b.dataset.m, text());
+      if (b && !b.classList.contains('on')) { S.hints.qaMode = b.dataset.m; save(); quickAdd(b.dataset.m, text()); }
     });
   }
   function quickNote(carry) {
@@ -272,8 +273,11 @@
       });
     }, { label: t('qaNote') });
   }
+  // With no mode given, the sheet opens on the tab she used last.
   function quickAdd(mode, carry) {
+    mode = mode || S.hints.qaMode || 'task';
     if (mode === 'note') return quickNote(carry);
+    if (mode === 'ai' && aiReady()) return assistantSheet(carry);
     const base = ui.date;
     const ignore = new Set();
     openModal(`${qaModes('task')}

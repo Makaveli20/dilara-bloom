@@ -12,7 +12,7 @@
       habits: [], tasks: [], recurring: [], goals: [], study: [], journal: {}, notified: {},
       timer: null, journey: null, journeysDone: [], challenges: [], challengesDone: [], chCheckins: 0, lettersRead: {},
       inbox: [], inboxSeen: {}, surprises: [],
-      courses: [], slots: [], att: {}, exams: [], notes: [],
+      courses: [], slots: [], att: {}, exams: [], notes: [], specials: [], aiChat: [],
       coinsSpent: 0, owned: [], equip: { head: null, face: null, neck: null, room: 'pink' },
       badgesSeen: null, levelSeen: null, hints: {}, backup: { on: false, code: null, lastAt: null, err: null },
     };
@@ -30,7 +30,7 @@
     s.equip = { ...d.equip, ...(raw.equip || {}) };
     s.backup = { ...d.backup, ...(raw.backup || {}) };
     ['habits', 'tasks', 'recurring', 'goals', 'study', 'journeysDone', 'challenges', 'challengesDone', 'inbox', 'surprises',
-      'courses', 'slots', 'exams', 'notes', 'owned'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
+      'courses', 'slots', 'exams', 'notes', 'specials', 'aiChat', 'owned'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
     ['journal', 'notified', 'lettersRead', 'inboxSeen', 'att', 'hints'].forEach((k) => { if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}; });
     s.habits.forEach((h) => { if (!Array.isArray(h.days)) h.days = [0, 1, 2, 3, 4, 5, 6]; if (!h.log || typeof h.log !== 'object') h.log = {}; });
     s.tasks.forEach((x) => { if (!Array.isArray(x.sub)) x.sub = []; });
@@ -81,6 +81,7 @@
     for (let i = low.length - 1; i >= 0; i--) if (vowels.includes(low[i])) { lv = low[i]; break; }
     const last = low[low.length - 1], back = 'aıou'.includes(lv);
     if (kind === 'abl') return `${w}’${'çfhkpsşt'.includes(last) ? 't' : 'd'}${back ? 'an' : 'en'}${tail}`;
+    if (kind === 'dat') return `${w}’${vowels.includes(last) ? 'y' : ''}${back ? 'a' : 'e'}${tail}`;
     const v4 = { a: 'ı', ı: 'ı', e: 'i', i: 'i', o: 'u', u: 'u', ö: 'ü', ü: 'ü' }[lv] || 'i';
     return `${w}’${vowels.includes(last) ? 'n' : ''}${v4}n${tail}`;
   }
@@ -95,7 +96,8 @@
       .replace(/\{nameGen\}/g, en ? name + '’s' : trCase(name, 'gen'));
     if (vars) {
       if (vars.from != null) {
-        v = v.replace(/\{fromAbl\}/g, en ? vars.from : trCase(vars.from, 'abl')).replace(/\{fromGen\}/g, en ? vars.from + '’s' : trCase(vars.from, 'gen'));
+        v = v.replace(/\{fromAbl\}/g, en ? vars.from : trCase(vars.from, 'abl')).replace(/\{fromGen\}/g, en ? vars.from + '’s' : trCase(vars.from, 'gen'))
+          .replace(/\{fromDat\}/g, en ? vars.from : trCase(vars.from, 'dat'));
       }
       Object.keys(vars).forEach((n) => { v = v.split('{' + n + '}').join(vars[n]); });
     }
