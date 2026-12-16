@@ -1,0 +1,23 @@
+{
+  "name": "Bloom β",
+  "short_name": "Bloom β",
+  "description": "Görevler, dersler, sınavlar, alışkanlıklar ve çalışma zamanlayıcısı (beta)",
+  "start_url": "./",
+  "scope": "./",
+  "id": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff7fa",
+  "theme_color": "#fbe3ee",
+  "lang": "tr",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Görev ekle", "short_name": "Görev ekle", "url": "./?action=newtask", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Odaklan", "short_name": "Odak", "url": "./?tab=focus", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Okul: program ve sınavlar", "short_name": "Okul", "url": "./?tab=school", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
