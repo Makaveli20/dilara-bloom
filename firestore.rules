@@ -9,5 +9,15 @@ service cloud.firestore {
       allow update: if (request.auth != null && request.auth.token.email == 'BURAYA_EPOSTANI_YAZ')
         || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heart']);
     }
+    // Bloom v2 cloud backup. The app encrypts everything on the phone (AES-GCM, key from the backup code)
+    // before upload, so a stored document is unreadable without that code. The document id is derived from
+    // the code too, so it cannot be guessed and backups cannot be listed.
+    match /backups/{id} {
+      allow get: if id.size() == 40;
+      allow create, update: if id.size() == 40
+        && request.resource.data.keys().hasOnly(['v', 'iv', 'data', 'at', 'z'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() < 1000000;
+    }
   }
 }
