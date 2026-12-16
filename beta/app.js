@@ -51,7 +51,7 @@
       onboarded: false,
       settings: {
         lang: 'tr', name: 'Dilara', pet: 'bunny', petName: 'Pamuk', focus: 25, short: 5, long: 15, ambient: 'off',
-        theme: 'auto', sfx: true, haptics: true, classRemind: false, wake: '08:00', sleep: '23:30',
+        theme: 'auto', sfx: true, haptics: true, classRemind: false, wake: '08:00', sleep: '23:30', passMark: 50,
       },
       routines: { morning: { time: '08:30', remind: true }, afternoon: { time: '14:00', remind: false }, evening: { time: '22:30', remind: true } },
       habits: [], tasks: [], recurring: [], goals: [], study: [], journal: {}, notified: {},
@@ -81,6 +81,7 @@
     s.tasks.forEach((x) => { if (!Array.isArray(x.sub)) x.sub = []; });
     s.recurring.forEach((r) => { r.done = r.done || {}; r.skip = r.skip || {}; if (!Array.isArray(r.days)) r.days = [0, 1, 2, 3, 4, 5, 6]; });
     s.goals.forEach((g) => { if (!Array.isArray(g.milestones)) g.milestones = []; });
+    s.exams.forEach((e) => { if (!Array.isArray(e.topics)) e.topics = []; });
     // Someone with v1 data has already been using the app: skip the welcome screens.
     if (raw.v !== 2) s.onboarded = !!(s.habits.length || s.tasks.length || s.study.length);
     s.v = 2;
@@ -257,19 +258,70 @@
     return { y, n };
   }
   const courseWeeklyMinutes = (cid) => S.slots.filter((s) => s.course === cid).reduce((a, s) => a + Math.max(0, hmToMin(s.end) - hmToMin(s.start)), 0);
-  const upcomingExams = () => S.exams.filter((e) => e.date >= ymd()).sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
-  const pastExams = () => S.exams.filter((e) => e.date < ymd()).sort((a, b) => (a.date < b.date ? 1 : -1));
+  // Homework and presentations are things to hand in: she can tick them off before the date.
+  const isHandIn = (e) => e.kind === 'hw' || e.kind === 'pres';
+  const handedIn = (e) => isHandIn(e) && !!e.done;
+  const upcomingExams = () => S.exams.filter((e) => e.date >= ymd() && !handedIn(e)).sort((a, b) => (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
+  const pastExams = () => S.exams.filter((e) => e.date < ymd() || handedIn(e)).sort((a, b) => (a.date < b.date ? 1 : -1));
   function examUrgency(e) {
     const n = daysBetween(ymd(), e.date);
     return n <= 3 ? 'hot' : n <= 7 ? 'warm' : '';
   }
   function examCountdown(e) {
     const n = daysBetween(ymd(), e.date);
-    if (n === 0) return t('examToday');
-    if (n === 1) return t('examTomorrow');
+    if (n === 0) return t(isHandIn(e) ? 'dueTodayLbl' : 'examToday');
+    if (n === 1) return t(isHandIn(e) ? 'dueTomorrowLbl' : 'examTomorrow');
     return t('inDays', { n });
   }
   const EXAM_KINDS = ['midterm', 'final', 'quiz', 'mock', 'pres', 'hw', 'other'];
+  const DEFAULT_WEIGHT = { midterm: 40, final: 60 };
+
+  /* ---------- grades: averages and what she needs in the exams still to come ---------- */
+  // A grade counts when it is a plain number from 0 to 100 ("85", "72,5"); letters like "AA" are only shown.
+  function scoreOf(e) {
+    const g = String(e.grade || '').trim().replace(',', '.');
+    if (!/^\d{1,3}(\.\d+)?$/.test(g)) return null;
+    const v = Number(g);
+    return v <= 100 ? v : null;
+  }
+  // Weights in % when she gave any for this subject; otherwise every exam counts the same.
+  function gradeInfo(subject, target) {
+    const list = S.exams.filter((e) => sameText(e.subject, subject) && e.kind !== 'mock');
+    const weighted = list.some((e) => e.weight > 0);
+    const w = (e) => (weighted ? (e.weight > 0 ? e.weight : 0) : 1);
+    const graded = list.filter((e) => scoreOf(e) != null && w(e) > 0);
+    const open = list.filter((e) => scoreOf(e) == null && w(e) > 0 && e.date >= ymd() && !handedIn(e));
+    const wG = graded.reduce((a, e) => a + w(e), 0), wO = open.reduce((a, e) => a + w(e), 0);
+    const pts = graded.reduce((a, e) => a + w(e) * scoreOf(e), 0);
+    const avg = wG ? pts / wG : null;
+    // the same score in every exam still to come that brings the whole average to the target
+    const need = wO ? (target * (wG + wO) - pts) / wO : null;
+    const unweighted = weighted ? list.filter((e) => scoreOf(e) != null && !(e.weight > 0)) : [];
+    return { list, graded, open, avg, need, target, weighted, wG, wO, unweighted, w };
+  }
+  const courseTarget = (c) => (c && c.target > 0 ? c.target : S.settings.passMark || 50);
+  // Every subject with at least one exam that counts: her courses first, then other subjects she typed.
+  function gradeSubjects() {
+    const out = S.courses.map((c) => ({ name: c.name, color: c.color, course: c }));
+    S.exams.forEach((e) => { if (e.subject && e.kind !== 'mock' && !out.some((x) => sameText(x.name, e.subject))) out.push({ name: e.subject, color: '', course: null }); });
+    return out.map((x) => ({ ...x, g: gradeInfo(x.name, courseTarget(x.course)) })).filter((x) => x.g.list.length);
+  }
+  const fmtScore = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toLocaleString(locale(), { maximumFractionDigits: 1 }));
+
+  /* ---------- study plan: an exam's study goal spread over the days left ---------- */
+  function studyPlan(e) {
+    const today = ymd();
+    const left = daysBetween(today, e.date); // 0 = the exam is today
+    const from = e.planFrom && e.planFrom < today ? e.planFrom : addDays(today, -60);
+    const before = e.studyGoal ? studyBetween(from, addDays(today, -1), e.subject) : 0;
+    const doneToday = studyBetween(today, today, e.subject);
+    const remaining = Math.max(0, (e.studyGoal || 0) - before);
+    const todayGoal = e.studyGoal ? Math.min(remaining, Math.ceil(remaining / Math.max(1, left) / 5) * 5) : 0;
+    const topics = e.topics || [];
+    return { left, todayGoal, doneToday, todayLeft: Math.max(0, todayGoal - doneToday), studied: before + doneToday, remaining,
+      topics, nextTopic: topics.find((x) => !x.done) || null, topicsDone: topics.filter((x) => x.done).length };
+  }
+  const planExams = () => upcomingExams().filter((e) => (e.studyGoal > 0 || (e.topics || []).some((x) => !x.done)) && daysBetween(ymd(), e.date) <= 21);
   const kindLabel = (k) => (EXAM_KINDS.includes(k) ? (k === 'other' ? '' : t('kind_' + k)) : String(k || ''));
   const examTitle = (e) => [e.subject, kindLabel(e.kind)].filter(Boolean).join(' · ');
   // All subjects she can pick for the timer, exams or goals: courses first, then subjects she has used.
@@ -1016,10 +1068,29 @@
     const bits = [wdLong(dow(e.date)), e.time, e.place].filter(Boolean).map(esc);
     return `<button class="card exam-glance" data-act="go" data-tab="school" data-sub="exams">
       <span class="datebadge" aria-hidden="true"><span class="d">${parseYmd(e.date).getDate()}</span><span class="m">${esc(monthShort(e.date))}</span></span>
-      <span class="grow"><span class="eg-top"><span class="tiny">${t('nextExam')}</span><span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span></span>
+      <span class="grow"><span class="eg-top"><span class="tiny">${t(isHandIn(e) ? 'nextDue' : 'nextExam')}</span><span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span></span>
         <span class="class-name ellipsis block">${esc(examTitle(e))}</span>
         <span class="small block">${bits.join(' · ')}</span>
         ${nxt ? `<span class="tiny block then-exam ellipsis">${te('thenExam', { s: examTitle(nxt), d: fmtDate(nxt.date, { day: 'numeric', month: 'short' }) })}</span>` : ''}</span></button>`;
+  }
+  // Today's share of each exam's study plan: minutes to study and the next topic, with a start button.
+  function studyPlanCard() {
+    const list = planExams().slice(0, 3);
+    if (!list.length) return '';
+    const rows = list.map((e) => {
+      const p = studyPlan(e);
+      const when = p.left === 0 ? t(isHandIn(e) ? 'dueTodayLbl' : 'examToday') : t('inDays', { n: p.left });
+      let mins = '';
+      if (e.studyGoal) mins = p.todayGoal && p.todayLeft === 0 ? `<span class="ok-txt">✓ ${t('planDoneToday')}</span>`
+        : p.todayGoal ? `${t('planToday', { t: fmtMins(p.todayLeft) })}${p.doneToday ? ` <span class="tiny">· ${t('planDid', { t: fmtMins(p.doneToday) })}</span>` : ''}` : `<span class="ok-txt">✓ ${t('planGoalMet')}</span>`;
+      const topic = p.nextTopic ? `<span class="plan-topic"><button class="mini-check" data-act="plantopic" data-e="${e.id}" data-id="${p.nextTopic.id}" aria-label="${te('topicDoneAria', { s: p.nextTopic.t })}"></button>
+        <span class="ellipsis">${te('nextTopic', { s: p.nextTopic.t })}</span><span class="tiny">${p.topicsDone}/${p.topics.length}</span></span>` : '';
+      return `<div class="plan-row"><div class="grow">
+          <div class="row"><span class="class-name ellipsis grow">${esc(examTitle(e))}</span><span class="pill ${examUrgency(e)}">${esc(when)}</span></div>
+          ${mins ? `<div class="small mt-xs">${mins}</div>` : ''}${topic}</div>
+        <button class="btn sm" data-act="studystart" data-id="${e.id}" aria-label="${te('startStudy', { s: e.subject })}">▶</button></div>`;
+    }).join('');
+    return `<section class="card plan-card"><div class="card-h"><h2 class="card-t">📚 ${t('studyPlanToday')}</h2></div>${rows}</section>`;
   }
   function attButton(c, d) {
     const k = attKey(d, c.id), v = S.att[k] || '';
@@ -1205,6 +1276,7 @@
       ${surpriseRows()}
       ${summaryTeaser()}
       ${examGlance()}
+      ${studyPlanCard()}
       ${classesCard()}
       <h2 class="sec plan-h">${t('myPlan')}${isToday ? '' : ` <button class="chip sm-chip" data-act="pickday" data-d="${today}">↩ ${t('today')}</button>`}</h2>
       <div class="weekbar">
@@ -1231,12 +1303,13 @@
     const weekMins = S.slots.filter((s) => courseById(s.course)).reduce((a, s) => a + Math.max(0, hmToMin(s.end) - hmToMin(s.start)), 0);
     const ups = upcomingExams();
     const sub = S.courses.length ? t('schoolSub', { n: S.courses.length, t: fmtMins(weekMins) }) : '';
-    const body = seg === 'exams' ? examsView() : seg === 'courses' ? coursesView() : programView();
+    const body = seg === 'exams' ? examsView() : seg === 'courses' ? coursesView() : seg === 'grades' ? gradesView() : programView();
+    const fab = seg === 'exams' || seg === 'grades' ? ['newexam', t('addExam')] : ['newcourse', t('addCourse')];
     return `
       <div class="top"><div><h1 class="hello">${t('school')} 🎓</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div></div>
-      <div class="seg" role="tablist">${['program', 'courses', 'exams'].map((k) => `<button role="tab" aria-selected="${seg === k}" class="${seg === k ? 'on' : ''}" data-act="schoolseg" data-k="${k}">${t('seg_' + k)}${k === 'exams' && ups.length ? ` · ${ups.length}` : ''}</button>`).join('')}</div>
+      <div class="seg seg4" role="tablist">${['program', 'courses', 'exams', 'grades'].map((k) => `<button role="tab" aria-selected="${seg === k}" class="${seg === k ? 'on' : ''}" data-act="schoolseg" data-k="${k}">${t('seg_' + k)}${k === 'exams' && ups.length ? ` · ${ups.length}` : ''}</button>`).join('')}</div>
       <div class="segbody">${body}</div>
-      <button class="fab" data-act="${seg === 'exams' ? 'newexam' : 'newcourse'}" aria-label="${seg === 'exams' ? t('addExam') : t('addCourse')}">＋</button>`;
+      <button class="fab" data-act="${fab[0]}" aria-label="${fab[1]}">＋</button>`;
   }
   function programView() {
     if (!S.courses.length) return emptyState('🗓️', t('noCourses'), 'newcourse', t('addCourse'));
@@ -1275,12 +1348,21 @@
     }).join('') + `<p class="tiny center mt">${t('attHint')}</p>`;
   }
   function examRow(e, past) {
+    const due = isHandIn(e);
     const bits = [wdLong(dow(e.date)), e.time, e.place].filter(Boolean).map(esc).join(' · ');
-    const right = past ? (e.grade ? `<span class="pill ok">${esc(e.grade)}</span>` : '') : `<span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span>`;
-    return `<button class="card examrow ${past ? 'past' : ''}" data-act="editexam" data-id="${e.id}">
-      <span class="datebadge" aria-hidden="true"><span class="d">${parseYmd(e.date).getDate()}</span><span class="m">${esc(monthShort(e.date))}</span></span>
-      <span class="grow"><span class="class-name block ellipsis">${esc(examTitle(e))}</span><span class="small block">${bits}</span>
-      ${e.note ? `<span class="tiny block ellipsis">📝 ${esc(e.note)}</span>` : ''}</span>${right}</button>`;
+    let right = '';
+    if (due && e.done) right = `<span class="pill ok">✓ ${t('handedIn')}</span>`;
+    else if (past) right = e.grade ? `<span class="pill ok">${esc(e.grade)}</span>` : (due ? `<span class="pill hot">${t('overdueLbl')}</span>` : '');
+    else right = `<span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span>`;
+    const plan = !past && (e.topics || []).length ? `<span class="tiny block">📚 ${t('topicsDone', { n: e.topics.filter((x) => x.done).length, m: e.topics.length })}</span>` : '';
+    // a hand-in row has its tick on the right, so its status pill moves under the title
+    return `<div class="card examrow ${past ? 'past' : ''} ${due ? 'due' : ''}">
+      <button class="examrow-main" data-act="editexam" data-id="${e.id}">
+        <span class="datebadge" aria-hidden="true"><span class="d">${parseYmd(e.date).getDate()}</span><span class="m">${esc(monthShort(e.date))}</span></span>
+        <span class="grow"><span class="class-name block ellipsis">${esc(examTitle(e))}</span><span class="small block">${bits}</span>
+        ${e.note ? `<span class="tiny block ellipsis">📝 ${esc(e.note)}</span>` : ''}${plan}${due && right ? `<span class="block mt-xs">${right}</span>` : ''}</span>${due ? '' : right}</button>
+      ${due ? `<button class="check ${e.done ? 'on' : ''}" data-act="examdone" data-id="${e.id}" aria-label="${te('markHandedIn', { s: examTitle(e) })}" aria-pressed="${!!e.done}">${e.done ? '✓' : ''}</button>` : ''}
+    </div>`;
   }
   function examsView() {
     const ups = upcomingExams(), past = pastExams();
@@ -1299,6 +1381,41 @@
       if (ui.showPastExams) html += past.map((e) => examRow(e, true)).join('');
     }
     return html;
+  }
+
+  /* grades: the average of each course and what she needs in the exams still to come */
+  function gradesView() {
+    // only courses with at least one grade: the rest would only repeat the target
+    const subs = gradeSubjects().filter((x) => x.g.graded.length);
+    if (!subs.length) return emptyState('📊', t('noGrades'), 'newexam', t('addExam')) + `<p class="tiny center mt">${t('gradesHint')}</p>`;
+    const overall = subs.reduce((a, x) => a + x.g.avg, 0) / subs.length;
+    const head = `<section class="card grade-hero"><div class="grow"><div class="tiny">${t('overallAvg')}</div><div class="big-num">${esc(fmtScore(overall))}</div></div>
+      <div class="small">${t('gradedCourses', { n: subs.length })}</div></section>`;
+    const cards = subs.map(({ name, color, course, g }) => {
+      const parts = g.graded.map((e) => `<span class="gpart">${esc(kindLabel(e.kind) || fmtDate(e.date, { day: 'numeric', month: 'short' }))} <b>${esc(fmtScore(scoreOf(e)))}</b>${g.weighted ? ` <small>%${g.w(e)}</small>` : ''}</span>`).join('');
+      let need = '', cls = '';
+      if (g.open.length && g.need != null) {
+        const n = Math.max(0, Math.ceil(g.need));
+        if (g.need <= 0) { need = t('needDone', { tg: g.target }); cls = 'ok'; }
+        else if (g.need > 100) { need = t('needHard', { tg: g.target }); cls = 'hot'; }
+        else {
+          const one = g.open.length === 1 ? g.open[0] : null;
+          const which = one && (kindLabel(one.kind) || fmtDate(one.date, { day: 'numeric', month: 'short' }));
+          need = one ? t('needOne', { tg: g.target, e: which, n }) : t('needMany', { tg: g.target, n });
+          cls = n >= 85 ? 'warm' : '';
+        }
+      } else if (g.avg != null) { need = g.avg >= g.target ? t('passOk', { tg: g.target }) : t('passLow', { tg: g.target }); cls = g.avg >= g.target ? 'ok' : 'hot'; }
+      const avgCls = g.avg == null ? '' : g.avg >= g.target ? 'ok' : 'hot';
+      const open = course ? `data-act="editcourse" data-id="${course.id}"` : 'data-act="schoolseg" data-k="exams"';
+      return `<button class="card grade-card" ${open}>
+        <span class="row"><span class="cdot" style="background:${esc(color || 'var(--lav)')}" aria-hidden="true"></span><span class="grow class-name ellipsis">${esc(name)}</span>
+          <span class="gavg ${avgCls}" aria-label="${t('average')}: ${esc(fmtScore(g.avg))}">${esc(fmtScore(g.avg))}</span></span>
+        <span class="gparts">${parts}</span>
+        ${need ? `<span class="need ${cls}">${esc(need)}</span>` : ''}
+        ${g.unweighted.length ? `<span class="tiny block mt-s">${t('noWeightHint')}</span>` : ''}
+      </button>`;
+    }).join('');
+    return head + cards + `<p class="tiny center mt">${t('gradesHint')}</p>`;
   }
 
   /* course form: name, colour, weekly class times, room, teacher, absence limit, weekly study goal */
@@ -1331,6 +1448,10 @@
       <div class="row">
         <div class="grow"><label class="f" for="climit">${t('absLimit')}</label><input class="inp" id="climit" type="number" inputmode="numeric" min="0" max="99" value="${c.limit || ''}" placeholder="—"></div>
         <div class="grow"><label class="f" for="cgoal">${t('weeklyGoalH')}</label><input class="inp" id="cgoal" type="number" inputmode="decimal" min="0" max="80" step="0.5" value="${c.goal ? +(c.goal / 60).toFixed(1) : ''}" placeholder="—"></div>
+      </div>
+      <div class="row">
+        <div class="grow"><label class="f" for="ctarget">${t('targetGrade')}</label><input class="inp" id="ctarget" type="number" inputmode="numeric" min="0" max="100" value="${c.target || ''}" placeholder="${S.settings.passMark || 50}"></div>
+        <div class="grow"></div>
       </div>
       <div class="err" id="cerr" role="alert"></div>
       <div class="actions">
@@ -1380,6 +1501,7 @@
           name, color, room: $('#croom', el).value.trim(), teacher: $('#cteacher', el).value.trim(),
           limit: clamp(Math.round(Number($('#climit', el).value) || 0), 0, 99),
           goal: Math.round(clamp(Number(String($('#cgoal', el).value).replace(',', '.')) || 0, 0, 80) * 60),
+          target: clamp(Math.round(Number($('#ctarget', el).value) || 0), 0, 100),
         };
         let id;
         if (course) {
@@ -1402,24 +1524,43 @@
     }, { label: course ? t('editCourse') : t('addCourse') });
   }
 
-  /* exam form */
+  /* exam form: exams, and homework or presentations (they have a hand-in date and can be ticked off) */
   function examForm(exam) {
-    const e = exam || { subject: '', kind: 'midterm', date: '', time: '', place: '', note: '', remind: true, grade: '' };
+    const e = exam || { subject: '', kind: 'midterm', date: '', time: '', place: '', note: '', remind: true, grade: '', weight: 0, topics: [], studyGoal: 0 };
     const subs = knownSubjects();
+    const today = ymd();
+    const showGrade = !!exam && exam.date <= today;
+    const planOpen = !!(e.studyGoal || (e.topics || []).length);
+    const wDefault = (k) => DEFAULT_WEIGHT[k] || '';
+    const titleKey = !exam ? 'addExam' : { hw: 'editHw', pres: 'editPres' }[e.kind] || 'editExam';
     openModal(`
-      <h3>${exam ? t('editExam') : t('addExam')} 📅</h3>
+      <h3>${t(titleKey)} ${isHandIn(e) ? '📌' : '📅'}</h3>
       <label class="f" for="esubject">${t('examSubject')}</label>
       <input class="inp" id="esubject" maxlength="40" value="${esc(e.subject)}" placeholder="${t('subjectPh')}" autocomplete="off" ${exam || subs.length ? '' : 'autofocus'}>
-      ${subs.length ? `<div class="chips mt-s" id="esubs">${subs.map((s) => `<button type="button" class="chip ${sameText(s, e.subject) ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
+      ${subs.length ? `<div class="chips mt-s" id="esubs">${subs.map((x) => `<button type="button" class="chip ${sameText(x, e.subject) ? 'on' : ''}" data-s="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
       <label class="f">${t('examKind')}</label>
       <div class="chips" id="ekind">${EXAM_KINDS.map((k) => `<button type="button" class="chip ${e.kind === k ? 'on' : ''}" data-k="${k}" aria-pressed="${e.kind === k}">${t('kind_' + k)}</button>`).join('')}</div>
       <div class="row">
-        <div class="grow"><label class="f" for="edate">${t('date')}</label><input class="inp" type="date" id="edate" value="${e.date || ''}" required></div>
+        <div class="grow"><label class="f" for="edate" id="edatel">${t(isHandIn(e) ? 'dueDate' : 'date')}</label><input class="inp" type="date" id="edate" value="${e.date || ''}" required></div>
         <div class="grow"><label class="f" for="etime">${t('timeOpt')}</label><input class="inp" type="time" id="etime" value="${e.time || ''}"></div>
       </div>
       <label class="f" for="eplace">${t('place')}</label><input class="inp" id="eplace" maxlength="40" value="${esc(e.place || '')}" placeholder="${t('placePh')}">
       <label class="f" for="enote">${t('examNote')}</label><input class="inp" id="enote" maxlength="120" value="${esc(e.note || '')}" placeholder="${t('examNotePh')}">
-      ${exam && exam.date <= ymd() ? `<label class="f" for="egrade">${t('grade')}</label><input class="inp" id="egrade" maxlength="12" value="${esc(e.grade || '')}" placeholder="${t('gradePh')}">` : ''}
+      <div class="row">
+        ${showGrade ? `<div class="grow"><label class="f" for="egrade">${t('grade')}</label><input class="inp" id="egrade" maxlength="12" value="${esc(e.grade || '')}" placeholder="${t('gradePh')}"></div>` : ''}
+        <div class="grow"><label class="f" for="eweight">${t('weightPct')}</label><input class="inp" id="eweight" type="number" inputmode="numeric" min="0" max="100" value="${e.weight || (exam ? '' : wDefault(e.kind))}" placeholder="—"></div>
+        ${showGrade ? '' : '<div class="grow"></div>'}
+      </div>
+      <div class="setrow ${exam && isHandIn(e) ? '' : 'hidden'}" id="edonerow"><div><div class="lbl">✓ ${t('handedIn')}</div></div>
+        <button type="button" class="switch ${e.done ? 'on' : ''}" id="edone" role="switch" aria-checked="${!!e.done}" aria-label="${t('handedIn')}"></button></div>
+      <button type="button" class="detail-toggle" id="eplanbtn" aria-expanded="${planOpen}" aria-controls="eplan">📚 ${t('studyPlan')} ${planOpen ? '▾' : '▸'}</button>
+      <div id="eplan" class="${planOpen ? '' : 'hidden'}">
+        <label class="f" for="egoal">${t('studyGoalH')}</label>
+        <input class="inp" id="egoal" type="number" inputmode="decimal" min="0" max="200" step="0.5" value="${e.studyGoal ? +(e.studyGoal / 60).toFixed(1) : ''}" placeholder="${t('studyGoalPh')}">
+        <label class="f" for="etopics">${t('topicsLbl')}</label>
+        <textarea class="inp" id="etopics" rows="4" maxlength="1500" placeholder="${t('topicsPh')}">${esc((e.topics || []).map((x) => x.t).join('\n'))}</textarea>
+        <p class="tiny mt-s">${t('studyPlanHint')}</p>
+      </div>
       <div class="setrow"><div><div class="lbl">🔔 ${t('examRemind')}</div><div class="desc">${t('examRemindDesc')}</div></div>
         <button type="button" class="switch ${e.remind ? 'on' : ''}" id="eremind" role="switch" aria-checked="${!!e.remind}" aria-label="${t('examRemind')}"></button></div>
       <div class="err" id="eerr" role="alert"></div>
@@ -1427,7 +1568,7 @@
         ${exam ? `<button class="btn danger" id="edel">${t('del')}</button>` : `<button class="btn soft" data-act="close">${t('cancel')}</button>`}
         <button class="btn" id="esave">${t('save')}</button>
       </div>`, (el) => {
-      let kind = e.kind, remind = !!e.remind;
+      let kind = e.kind, remind = !!e.remind, done = !!e.done, weightTouched = !!exam;
       const subj = $('#esubject', el);
       const sb = $('#esubs', el);
       if (sb) sb.addEventListener('click', (ev) => {
@@ -1436,38 +1577,58 @@
         $$('#esubs button', el).forEach((x) => x.classList.toggle('on', x === b));
       });
       subj.addEventListener('input', () => { if (sb) $$('#esubs button', el).forEach((x) => x.classList.toggle('on', sameText(x.dataset.s, subj.value))); });
+      const weight = $('#eweight', el);
+      weight.addEventListener('input', () => { weightTouched = true; });
       $('#ekind', el).addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;
         kind = b.dataset.k;
         $$('#ekind button', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+        $('#edatel', el).textContent = t(isHandIn({ kind }) ? 'dueDate' : 'date');
+        $('#edonerow', el).classList.toggle('hidden', !(exam && isHandIn({ kind })));
+        if (!weightTouched) weight.value = wDefault(kind);
       });
+      const toggle = (btn, on) => { btn.classList.toggle('on', on); btn.setAttribute('aria-checked', on); };
+      $('#edone', el).addEventListener('click', (ev) => { done = !done; toggle(ev.currentTarget, done); });
       $('#eremind', el).addEventListener('click', (ev) => {
         remind = !remind;
-        ev.currentTarget.classList.toggle('on', remind);
-        ev.currentTarget.setAttribute('aria-checked', remind);
+        toggle(ev.currentTarget, remind);
         if (remind) askNotif(true);
+      });
+      $('#eplanbtn', el).addEventListener('click', (ev) => {
+        const open = $('#eplan', el).classList.toggle('hidden') === false;
+        ev.currentTarget.setAttribute('aria-expanded', open);
+        ev.currentTarget.textContent = `📚 ${t('studyPlan')} ${open ? '▾' : '▸'}`;
       });
       $('#esave', el).addEventListener('click', () => {
         const subject = subj.value.trim();
         const date = $('#edate', el).value;
         if (!subject) { $('#eerr', el).textContent = t('errExamSubject'); subj.focus(); return; }
-        if (!isYmd(date)) { $('#eerr', el).textContent = t('errExamDate'); $('#edate', el).focus(); return; }
-        const data = { subject, kind, date, time: $('#etime', el).value || '', place: $('#eplace', el).value.trim(), note: $('#enote', el).value.trim(), remind };
+        if (!isYmd(date)) { $('#eerr', el).textContent = t(isHandIn({ kind }) ? 'errDueDate' : 'errExamDate'); $('#edate', el).focus(); return; }
+        const data = {
+          subject, kind, date, time: $('#etime', el).value || '', place: $('#eplace', el).value.trim(), note: $('#enote', el).value.trim(), remind,
+          weight: clamp(Math.round(Number(weight.value) || 0), 0, 100), done: isHandIn({ kind }) ? done : false,
+        };
         const g = $('#egrade', el);
         if (g) data.grade = g.value.trim();
+        const goal = Math.round(clamp(Number(String($('#egoal', el).value).replace(',', '.')) || 0, 0, 200) * 60);
+        data.studyGoal = goal;
+        if (goal && !(exam && exam.studyGoal)) data.planFrom = today;
+        const oldTopics = (exam && exam.topics) || [];
+        data.topics = $('#etopics', el).value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 40)
+          .map((tt) => oldTopics.find((x) => sameText(x.t, tt)) || { id: uid(), t: tt.slice(0, 80), done: false });
         if (exam) {
           if (exam.date !== data.date || exam.time !== data.time) Object.keys(S.notified).filter((k) => k.startsWith('x-' + exam.id)).forEach((k) => delete S.notified[k]);
           Object.assign(exam, data);
         } else S.exams.push({ id: uid(), grade: '', ...data });
         save(); closeModal(); render();
         sfx.pop();
-        if (!exam) toast(data.date >= ymd() ? t('examAdded', { c: lc(examCountdown(data)) }) : t('saved'));
+        if (!exam) toast(data.date >= today ? t(isHandIn(data) ? 'dueAdded' : 'examAdded', { c: lc(examCountdown(data)) }) : t('saved'));
       });
-      if (exam) $('#edel', el).addEventListener('click', () => confirmSheet(t('delExamQ'), examTitle(exam), t('del'), () => {
+      if (exam) $('#edel', el).addEventListener('click', () => confirmSheet(t(isHandIn(exam) ? 'delDueQ' : 'delExamQ'), examTitle(exam), t('del'), () => {
         S.exams = S.exams.filter((x) => x.id !== exam.id);
         save(); render(); toast(t('deleted'));
       }));
-    }, { label: exam ? t('editExam') : t('addExam') });
+    }, { label: t(titleKey) });
   }
 
   // Swaps the open sheet for a yes/no question.
@@ -2840,6 +3001,14 @@
     try { new Notification(title, opts); } catch (e) { /* not allowed here */ }
   }
 
+  // What an exam or hand-in reminder says, the evening before ('eve') and on the day ('day'): [title, body].
+  function examReminder(e, when) {
+    const s = examTitle(e), eve = when === 'eve';
+    if (isHandIn(e)) return [t(eve ? 'dueTomorrowN' : 'dueTodayN', { s }), [eve ? '' : e.time, t('dueBody')].filter(Boolean).join(' · ')];
+    if (eve) return [t('examTomorrowN', { s }), [e.time, e.place].filter(Boolean).join(' · ') || t('goodLuck')];
+    return [t('examTodayN', { s }), `${e.time ? e.time + ' · ' : ''}${t('goodLuck')}`];
+  }
+
   /* ---------- Android app: reminders, widget, updates ---------- */
   // Every reminder of the coming week, handed to the phone so they arrive even when Bloom is closed.
   // The same rules as checkReminders() below, which the browser version runs while the page is open.
@@ -2864,12 +3033,13 @@
       });
     }
     S.exams.forEach((e) => {
-      if (!e.remind || !isYmd(e.date)) return;
+      if (!e.remind || !isYmd(e.date) || handedIn(e)) return;
       const dd = daysBetween(today, e.date);
       if (dd < 0 || dd > 8) return;
-      out.push({ key: `x-${e.id}-eve`, at: at(addDays(e.date, -1), '20:00'), title: t('examTomorrowN', { s: examTitle(e) }), body: [e.time, e.place].filter(Boolean).join(' · ') || t('goodLuck'), tab: 'school' });
+      const eve = examReminder(e, 'eve'), day = examReminder(e, 'day');
+      out.push({ key: `x-${e.id}-eve`, at: at(addDays(e.date, -1), '20:00'), title: eve[0], body: eve[1], tab: 'school' });
       const from = isHm(e.time) ? Math.max(hmToMin('07:30'), hmToMin(e.time) - 120) : hmToMin('07:30');
-      out.push({ key: `x-${e.id}-day`, at: at(e.date, minToHm(from)), title: t('examTodayN', { s: examTitle(e) }), body: `${e.time ? e.time + ' · ' : ''}${t('goodLuck')}`, tab: 'school' });
+      out.push({ key: `x-${e.id}-day`, at: at(e.date, minToHm(from)), title: day[0], body: day[1], tab: 'school' });
     });
     const T = S.timer;
     if (T && T.running && T.endsAt) {
@@ -2901,11 +3071,11 @@
         t: [list.length - open.length, list.length, open.slice(0, 4).map((x) => x.title)],
       };
     }
-    const exams = S.exams.filter((e) => isYmd(e.date) && e.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
-      .slice(0, 5).map((e) => [examTitle(e), e.date, isHm(e.time) ? e.time : '']);
+    const exams = S.exams.filter((e) => isYmd(e.date) && e.date >= today && !handedIn(e)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+      .slice(0, 5).map((e) => [examTitle(e), e.date, isHm(e.time) ? e.time : '', isHandIn(e) ? 1 : 0]);
     return {
       v: 1, pet: PET_EMOJI[S.settings.pet] || '🐰', streak: currentBestStreak(), days, exams,
-      s: { today: t('today'), now: t('wNow'), next: t('wNext'), tomorrow: t('tomorrow'), exam: t('wExam'), examToday: t('wExamToday'),
+      s: { today: t('today'), now: t('wNow'), next: t('wNext'), tomorrow: t('tomorrow'), exam: t('wExam'), due: t('wDue'), examToday: t('wExamToday'),
         examTomorrow: t('wExamTomorrow'), inDays: t('wInDays', { n: '{n}' }), tasks: t('wTasks'), noTasks: t('wNoTasks'), allDone: t('wAllDone') },
     };
   }
@@ -2980,16 +3150,16 @@
     });
     // exams: the evening before at 20:00, and on the day two hours before (not before 07:30)
     S.exams.forEach((e) => {
-      if (!e.remind) return;
+      if (!e.remind || handedIn(e)) return;
       const dd = daysBetween(today, e.date);
       if (dd === 1) {
         const key = `x-${e.id}-eve`;
-        if (!S.notified[key] && within(20 * 60, 180)) fire(key, t('examTomorrowN', { s: examTitle(e) }), [e.time, e.place].filter(Boolean).join(' · ') || t('goodLuck'));
+        if (!S.notified[key] && within(20 * 60, 180)) fire(key, ...examReminder(e, 'eve'));
       } else if (dd === 0) {
         const key = `x-${e.id}-day`;
         const from = e.time ? Math.max(hmToMin('07:30'), hmToMin(e.time) - 120) : hmToMin('07:30');
         const until = e.time ? hmToMin(e.time) : 12 * 60;
-        if (!S.notified[key] && nm >= from && nm <= until) fire(key, t('examTodayN', { s: examTitle(e) }), `${e.time ? e.time + ' · ' : ''}${t('goodLuck')}`);
+        if (!S.notified[key] && nm >= from && nm <= until) fire(key, ...examReminder(e, 'day'));
       }
     });
     // classes: 10 minutes before, if she turned it on
@@ -3333,6 +3503,12 @@
     if (next) S.att[k] = next; else delete S.att[k];
     save(); render();
     if (next === 'y') { sfx.pop(); haptic(12); checkRewards(); } else sfx.tick();
+    // after an absence, say how many are left when the course has a limit and it is getting close
+    const slot = S.slots.find((x) => x.id === id), c = slot && courseById(slot.course);
+    if (next === 'n' && c && c.limit) {
+      const left = c.limit - courseAttendance(c.id).n;
+      if (left <= 2) toast(left <= 0 ? t('absOverToast', { c: c.name }) : t('absLeftToast', { c: c.name, n: left }));
+    }
   }
   const actions = {
     tab: ({ k }) => {
@@ -3385,6 +3561,31 @@
     newexam: () => examForm(null),
     editexam: ({ id }) => { const e = S.exams.find((x) => x.id === id); if (e) examForm(e); },
     togglepast: () => { ui.showPastExams = !ui.showPastExams; render(); },
+    examdone: ({ id }) => {
+      const e = S.exams.find((x) => x.id === id);
+      if (!e) return;
+      e.done = !e.done;
+      save(); render();
+      if (e.done) { sfx.pop(); haptic(12); toast(t('handedInToast', { s: examTitle(e) })); checkRewards(); } else sfx.tick();
+    },
+    plantopic: ({ e, id }) => {
+      const ex = S.exams.find((x) => x.id === e), tp = ex && (ex.topics || []).find((x) => x.id === id);
+      if (!tp) return;
+      tp.done = true;
+      save(); render(); sfx.pop(); haptic(12);
+      toast(t('topicDoneToast', { s: tp.t }), { label: t('undo'), fn: () => { tp.done = false; save(); render(); } });
+    },
+    studystart: ({ id }) => {
+      const e = S.exams.find((x) => x.id === id);
+      if (!e) return;
+      const T = timerState();
+      if (!T.running) {
+        T.mode = 'focus'; T.subject = e.subject; ui.timerSubject = e.subject;
+        T.remaining = modeLen('focus'); T.running = true; T.endsAt = Date.now() + T.remaining * 1000; T.startedAt = Date.now();
+        ensureAudio(); askNotif(true); save(); sfx.tick();
+      }
+      go('focus');
+    },
     classremind: async () => {
       S.settings.classRemind = !S.settings.classRemind;
       save(); render();

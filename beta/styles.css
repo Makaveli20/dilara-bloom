@@ -545,6 +545,34 @@ button.mname:active { background: var(--bg2); }
 .cdot.sm { width: 9px; height: 9px; margin-right: 6px; vertical-align: 1px; }
 .examrow.past { opacity: .82; }
 .goal-head { width: 100%; text-align: left; }
+.seg4 button { padding: 7px 2px; font-size: 13px; }
+.examrow-main { display: flex; gap: 12px; align-items: center; flex: 1; min-width: 0; text-align: left; color: var(--ink); }
+/* grades: overall average, one card per course, and what she needs in the exams left */
+.grade-hero { display: flex; align-items: center; gap: 12px; background: var(--hero); }
+.big-num { font-size: 32px; font-weight: 900; line-height: 1.1; color: var(--accent-ink); font-variant-numeric: tabular-nums; }
+.grade-card .row { gap: 8px; }
+.gavg { font-size: 20px; font-weight: 900; min-width: 44px; text-align: right; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.gavg.ok { color: var(--mint-ink); }
+.gavg.hot { color: var(--danger); }
+.gparts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.gpart { font-size: 12.5px; font-weight: 700; background: var(--bg2); color: var(--ink2); padding: 4px 10px; border-radius: 999px; }
+.gpart b { color: var(--ink); }
+.gpart small { color: var(--muted); font-weight: 800; }
+.need { display: block; margin-top: 10px; padding: 8px 11px; border-radius: 12px; font-size: 13.5px; font-weight: 800; line-height: 1.4; background: var(--sky-soft); color: var(--sky-ink); }
+.need.ok { background: var(--mint-soft); color: var(--mint-ink); }
+.need.warm { background: var(--warn-soft); color: var(--warn); }
+.need.hot { background: var(--danger-soft); color: var(--danger); }
+/* today's study plan */
+.plan-row { display: flex; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+.card-h + .plan-row { border-top: 0; padding-top: 0; }
+.plan-row:last-child { padding-bottom: 0; }
+.plan-row .btn { width: 44px; min-height: 44px; padding: 0; border-radius: 50%; flex: none; box-shadow: none; }
+.plan-topic { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.plan-topic .ellipsis { flex: 1; min-width: 0; }
+.mini-check { position: relative; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--pink); flex: none; }
+.mini-check::after { content: ""; position: absolute; inset: -11px; }
+.ok-txt { color: var(--mint-ink); font-weight: 800; }
+.mt-xs { margin-top: 3px; }
 
 /* focus */
 .fs-l { font-size: 18px; }

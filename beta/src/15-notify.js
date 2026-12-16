@@ -46,6 +46,14 @@
     try { new Notification(title, opts); } catch (e) { /* not allowed here */ }
   }
 
+  // What an exam or hand-in reminder says, the evening before ('eve') and on the day ('day'): [title, body].
+  function examReminder(e, when) {
+    const s = examTitle(e), eve = when === 'eve';
+    if (isHandIn(e)) return [t(eve ? 'dueTomorrowN' : 'dueTodayN', { s }), [eve ? '' : e.time, t('dueBody')].filter(Boolean).join(' · ')];
+    if (eve) return [t('examTomorrowN', { s }), [e.time, e.place].filter(Boolean).join(' · ') || t('goodLuck')];
+    return [t('examTodayN', { s }), `${e.time ? e.time + ' · ' : ''}${t('goodLuck')}`];
+  }
+
   /* ---------- Android app: reminders, widget, updates ---------- */
   // Every reminder of the coming week, handed to the phone so they arrive even when Bloom is closed.
   // The same rules as checkReminders() below, which the browser version runs while the page is open.
@@ -70,12 +78,13 @@
       });
     }
     S.exams.forEach((e) => {
-      if (!e.remind || !isYmd(e.date)) return;
+      if (!e.remind || !isYmd(e.date) || handedIn(e)) return;
       const dd = daysBetween(today, e.date);
       if (dd < 0 || dd > 8) return;
-      out.push({ key: `x-${e.id}-eve`, at: at(addDays(e.date, -1), '20:00'), title: t('examTomorrowN', { s: examTitle(e) }), body: [e.time, e.place].filter(Boolean).join(' · ') || t('goodLuck'), tab: 'school' });
+      const eve = examReminder(e, 'eve'), day = examReminder(e, 'day');
+      out.push({ key: `x-${e.id}-eve`, at: at(addDays(e.date, -1), '20:00'), title: eve[0], body: eve[1], tab: 'school' });
       const from = isHm(e.time) ? Math.max(hmToMin('07:30'), hmToMin(e.time) - 120) : hmToMin('07:30');
-      out.push({ key: `x-${e.id}-day`, at: at(e.date, minToHm(from)), title: t('examTodayN', { s: examTitle(e) }), body: `${e.time ? e.time + ' · ' : ''}${t('goodLuck')}`, tab: 'school' });
+      out.push({ key: `x-${e.id}-day`, at: at(e.date, minToHm(from)), title: day[0], body: day[1], tab: 'school' });
     });
     const T = S.timer;
     if (T && T.running && T.endsAt) {
@@ -107,11 +116,11 @@
         t: [list.length - open.length, list.length, open.slice(0, 4).map((x) => x.title)],
       };
     }
-    const exams = S.exams.filter((e) => isYmd(e.date) && e.date >= today).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
-      .slice(0, 5).map((e) => [examTitle(e), e.date, isHm(e.time) ? e.time : '']);
+    const exams = S.exams.filter((e) => isYmd(e.date) && e.date >= today && !handedIn(e)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
+      .slice(0, 5).map((e) => [examTitle(e), e.date, isHm(e.time) ? e.time : '', isHandIn(e) ? 1 : 0]);
     return {
       v: 1, pet: PET_EMOJI[S.settings.pet] || '🐰', streak: currentBestStreak(), days, exams,
-      s: { today: t('today'), now: t('wNow'), next: t('wNext'), tomorrow: t('tomorrow'), exam: t('wExam'), examToday: t('wExamToday'),
+      s: { today: t('today'), now: t('wNow'), next: t('wNext'), tomorrow: t('tomorrow'), exam: t('wExam'), due: t('wDue'), examToday: t('wExamToday'),
         examTomorrow: t('wExamTomorrow'), inDays: t('wInDays', { n: '{n}' }), tasks: t('wTasks'), noTasks: t('wNoTasks'), allDone: t('wAllDone') },
     };
   }
@@ -186,16 +195,16 @@
     });
     // exams: the evening before at 20:00, and on the day two hours before (not before 07:30)
     S.exams.forEach((e) => {
-      if (!e.remind) return;
+      if (!e.remind || handedIn(e)) return;
       const dd = daysBetween(today, e.date);
       if (dd === 1) {
         const key = `x-${e.id}-eve`;
-        if (!S.notified[key] && within(20 * 60, 180)) fire(key, t('examTomorrowN', { s: examTitle(e) }), [e.time, e.place].filter(Boolean).join(' · ') || t('goodLuck'));
+        if (!S.notified[key] && within(20 * 60, 180)) fire(key, ...examReminder(e, 'eve'));
       } else if (dd === 0) {
         const key = `x-${e.id}-day`;
         const from = e.time ? Math.max(hmToMin('07:30'), hmToMin(e.time) - 120) : hmToMin('07:30');
         const until = e.time ? hmToMin(e.time) : 12 * 60;
-        if (!S.notified[key] && nm >= from && nm <= until) fire(key, t('examTodayN', { s: examTitle(e) }), `${e.time ? e.time + ' · ' : ''}${t('goodLuck')}`);
+        if (!S.notified[key] && nm >= from && nm <= until) fire(key, ...examReminder(e, 'day'));
       }
     });
     // classes: 10 minutes before, if she turned it on

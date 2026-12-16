@@ -106,6 +106,12 @@
     if (next) S.att[k] = next; else delete S.att[k];
     save(); render();
     if (next === 'y') { sfx.pop(); haptic(12); checkRewards(); } else sfx.tick();
+    // after an absence, say how many are left when the course has a limit and it is getting close
+    const slot = S.slots.find((x) => x.id === id), c = slot && courseById(slot.course);
+    if (next === 'n' && c && c.limit) {
+      const left = c.limit - courseAttendance(c.id).n;
+      if (left <= 2) toast(left <= 0 ? t('absOverToast', { c: c.name }) : t('absLeftToast', { c: c.name, n: left }));
+    }
   }
   const actions = {
     tab: ({ k }) => {
@@ -158,6 +164,31 @@
     newexam: () => examForm(null),
     editexam: ({ id }) => { const e = S.exams.find((x) => x.id === id); if (e) examForm(e); },
     togglepast: () => { ui.showPastExams = !ui.showPastExams; render(); },
+    examdone: ({ id }) => {
+      const e = S.exams.find((x) => x.id === id);
+      if (!e) return;
+      e.done = !e.done;
+      save(); render();
+      if (e.done) { sfx.pop(); haptic(12); toast(t('handedInToast', { s: examTitle(e) })); checkRewards(); } else sfx.tick();
+    },
+    plantopic: ({ e, id }) => {
+      const ex = S.exams.find((x) => x.id === e), tp = ex && (ex.topics || []).find((x) => x.id === id);
+      if (!tp) return;
+      tp.done = true;
+      save(); render(); sfx.pop(); haptic(12);
+      toast(t('topicDoneToast', { s: tp.t }), { label: t('undo'), fn: () => { tp.done = false; save(); render(); } });
+    },
+    studystart: ({ id }) => {
+      const e = S.exams.find((x) => x.id === id);
+      if (!e) return;
+      const T = timerState();
+      if (!T.running) {
+        T.mode = 'focus'; T.subject = e.subject; ui.timerSubject = e.subject;
+        T.remaining = modeLen('focus'); T.running = true; T.endsAt = Date.now() + T.remaining * 1000; T.startedAt = Date.now();
+        ensureAudio(); askNotif(true); save(); sfx.tick();
+      }
+      go('focus');
+    },
     classremind: async () => {
       S.settings.classRemind = !S.settings.classRemind;
       save(); render();

@@ -5,12 +5,13 @@
     const weekMins = S.slots.filter((s) => courseById(s.course)).reduce((a, s) => a + Math.max(0, hmToMin(s.end) - hmToMin(s.start)), 0);
     const ups = upcomingExams();
     const sub = S.courses.length ? t('schoolSub', { n: S.courses.length, t: fmtMins(weekMins) }) : '';
-    const body = seg === 'exams' ? examsView() : seg === 'courses' ? coursesView() : programView();
+    const body = seg === 'exams' ? examsView() : seg === 'courses' ? coursesView() : seg === 'grades' ? gradesView() : programView();
+    const fab = seg === 'exams' || seg === 'grades' ? ['newexam', t('addExam')] : ['newcourse', t('addCourse')];
     return `
       <div class="top"><div><h1 class="hello">${t('school')} 🎓</h1>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}</div></div>
-      <div class="seg" role="tablist">${['program', 'courses', 'exams'].map((k) => `<button role="tab" aria-selected="${seg === k}" class="${seg === k ? 'on' : ''}" data-act="schoolseg" data-k="${k}">${t('seg_' + k)}${k === 'exams' && ups.length ? ` · ${ups.length}` : ''}</button>`).join('')}</div>
+      <div class="seg seg4" role="tablist">${['program', 'courses', 'exams', 'grades'].map((k) => `<button role="tab" aria-selected="${seg === k}" class="${seg === k ? 'on' : ''}" data-act="schoolseg" data-k="${k}">${t('seg_' + k)}${k === 'exams' && ups.length ? ` · ${ups.length}` : ''}</button>`).join('')}</div>
       <div class="segbody">${body}</div>
-      <button class="fab" data-act="${seg === 'exams' ? 'newexam' : 'newcourse'}" aria-label="${seg === 'exams' ? t('addExam') : t('addCourse')}">＋</button>`;
+      <button class="fab" data-act="${fab[0]}" aria-label="${fab[1]}">＋</button>`;
   }
   function programView() {
     if (!S.courses.length) return emptyState('🗓️', t('noCourses'), 'newcourse', t('addCourse'));
@@ -49,12 +50,21 @@
     }).join('') + `<p class="tiny center mt">${t('attHint')}</p>`;
   }
   function examRow(e, past) {
+    const due = isHandIn(e);
     const bits = [wdLong(dow(e.date)), e.time, e.place].filter(Boolean).map(esc).join(' · ');
-    const right = past ? (e.grade ? `<span class="pill ok">${esc(e.grade)}</span>` : '') : `<span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span>`;
-    return `<button class="card examrow ${past ? 'past' : ''}" data-act="editexam" data-id="${e.id}">
-      <span class="datebadge" aria-hidden="true"><span class="d">${parseYmd(e.date).getDate()}</span><span class="m">${esc(monthShort(e.date))}</span></span>
-      <span class="grow"><span class="class-name block ellipsis">${esc(examTitle(e))}</span><span class="small block">${bits}</span>
-      ${e.note ? `<span class="tiny block ellipsis">📝 ${esc(e.note)}</span>` : ''}</span>${right}</button>`;
+    let right = '';
+    if (due && e.done) right = `<span class="pill ok">✓ ${t('handedIn')}</span>`;
+    else if (past) right = e.grade ? `<span class="pill ok">${esc(e.grade)}</span>` : (due ? `<span class="pill hot">${t('overdueLbl')}</span>` : '');
+    else right = `<span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span>`;
+    const plan = !past && (e.topics || []).length ? `<span class="tiny block">📚 ${t('topicsDone', { n: e.topics.filter((x) => x.done).length, m: e.topics.length })}</span>` : '';
+    // a hand-in row has its tick on the right, so its status pill moves under the title
+    return `<div class="card examrow ${past ? 'past' : ''} ${due ? 'due' : ''}">
+      <button class="examrow-main" data-act="editexam" data-id="${e.id}">
+        <span class="datebadge" aria-hidden="true"><span class="d">${parseYmd(e.date).getDate()}</span><span class="m">${esc(monthShort(e.date))}</span></span>
+        <span class="grow"><span class="class-name block ellipsis">${esc(examTitle(e))}</span><span class="small block">${bits}</span>
+        ${e.note ? `<span class="tiny block ellipsis">📝 ${esc(e.note)}</span>` : ''}${plan}${due && right ? `<span class="block mt-xs">${right}</span>` : ''}</span>${due ? '' : right}</button>
+      ${due ? `<button class="check ${e.done ? 'on' : ''}" data-act="examdone" data-id="${e.id}" aria-label="${te('markHandedIn', { s: examTitle(e) })}" aria-pressed="${!!e.done}">${e.done ? '✓' : ''}</button>` : ''}
+    </div>`;
   }
   function examsView() {
     const ups = upcomingExams(), past = pastExams();
@@ -73,6 +83,41 @@
       if (ui.showPastExams) html += past.map((e) => examRow(e, true)).join('');
     }
     return html;
+  }
+
+  /* grades: the average of each course and what she needs in the exams still to come */
+  function gradesView() {
+    // only courses with at least one grade: the rest would only repeat the target
+    const subs = gradeSubjects().filter((x) => x.g.graded.length);
+    if (!subs.length) return emptyState('📊', t('noGrades'), 'newexam', t('addExam')) + `<p class="tiny center mt">${t('gradesHint')}</p>`;
+    const overall = subs.reduce((a, x) => a + x.g.avg, 0) / subs.length;
+    const head = `<section class="card grade-hero"><div class="grow"><div class="tiny">${t('overallAvg')}</div><div class="big-num">${esc(fmtScore(overall))}</div></div>
+      <div class="small">${t('gradedCourses', { n: subs.length })}</div></section>`;
+    const cards = subs.map(({ name, color, course, g }) => {
+      const parts = g.graded.map((e) => `<span class="gpart">${esc(kindLabel(e.kind) || fmtDate(e.date, { day: 'numeric', month: 'short' }))} <b>${esc(fmtScore(scoreOf(e)))}</b>${g.weighted ? ` <small>%${g.w(e)}</small>` : ''}</span>`).join('');
+      let need = '', cls = '';
+      if (g.open.length && g.need != null) {
+        const n = Math.max(0, Math.ceil(g.need));
+        if (g.need <= 0) { need = t('needDone', { tg: g.target }); cls = 'ok'; }
+        else if (g.need > 100) { need = t('needHard', { tg: g.target }); cls = 'hot'; }
+        else {
+          const one = g.open.length === 1 ? g.open[0] : null;
+          const which = one && (kindLabel(one.kind) || fmtDate(one.date, { day: 'numeric', month: 'short' }));
+          need = one ? t('needOne', { tg: g.target, e: which, n }) : t('needMany', { tg: g.target, n });
+          cls = n >= 85 ? 'warm' : '';
+        }
+      } else if (g.avg != null) { need = g.avg >= g.target ? t('passOk', { tg: g.target }) : t('passLow', { tg: g.target }); cls = g.avg >= g.target ? 'ok' : 'hot'; }
+      const avgCls = g.avg == null ? '' : g.avg >= g.target ? 'ok' : 'hot';
+      const open = course ? `data-act="editcourse" data-id="${course.id}"` : 'data-act="schoolseg" data-k="exams"';
+      return `<button class="card grade-card" ${open}>
+        <span class="row"><span class="cdot" style="background:${esc(color || 'var(--lav)')}" aria-hidden="true"></span><span class="grow class-name ellipsis">${esc(name)}</span>
+          <span class="gavg ${avgCls}" aria-label="${t('average')}: ${esc(fmtScore(g.avg))}">${esc(fmtScore(g.avg))}</span></span>
+        <span class="gparts">${parts}</span>
+        ${need ? `<span class="need ${cls}">${esc(need)}</span>` : ''}
+        ${g.unweighted.length ? `<span class="tiny block mt-s">${t('noWeightHint')}</span>` : ''}
+      </button>`;
+    }).join('');
+    return head + cards + `<p class="tiny center mt">${t('gradesHint')}</p>`;
   }
 
   /* course form: name, colour, weekly class times, room, teacher, absence limit, weekly study goal */
@@ -105,6 +150,10 @@
       <div class="row">
         <div class="grow"><label class="f" for="climit">${t('absLimit')}</label><input class="inp" id="climit" type="number" inputmode="numeric" min="0" max="99" value="${c.limit || ''}" placeholder="—"></div>
         <div class="grow"><label class="f" for="cgoal">${t('weeklyGoalH')}</label><input class="inp" id="cgoal" type="number" inputmode="decimal" min="0" max="80" step="0.5" value="${c.goal ? +(c.goal / 60).toFixed(1) : ''}" placeholder="—"></div>
+      </div>
+      <div class="row">
+        <div class="grow"><label class="f" for="ctarget">${t('targetGrade')}</label><input class="inp" id="ctarget" type="number" inputmode="numeric" min="0" max="100" value="${c.target || ''}" placeholder="${S.settings.passMark || 50}"></div>
+        <div class="grow"></div>
       </div>
       <div class="err" id="cerr" role="alert"></div>
       <div class="actions">
@@ -154,6 +203,7 @@
           name, color, room: $('#croom', el).value.trim(), teacher: $('#cteacher', el).value.trim(),
           limit: clamp(Math.round(Number($('#climit', el).value) || 0), 0, 99),
           goal: Math.round(clamp(Number(String($('#cgoal', el).value).replace(',', '.')) || 0, 0, 80) * 60),
+          target: clamp(Math.round(Number($('#ctarget', el).value) || 0), 0, 100),
         };
         let id;
         if (course) {
@@ -176,24 +226,43 @@
     }, { label: course ? t('editCourse') : t('addCourse') });
   }
 
-  /* exam form */
+  /* exam form: exams, and homework or presentations (they have a hand-in date and can be ticked off) */
   function examForm(exam) {
-    const e = exam || { subject: '', kind: 'midterm', date: '', time: '', place: '', note: '', remind: true, grade: '' };
+    const e = exam || { subject: '', kind: 'midterm', date: '', time: '', place: '', note: '', remind: true, grade: '', weight: 0, topics: [], studyGoal: 0 };
     const subs = knownSubjects();
+    const today = ymd();
+    const showGrade = !!exam && exam.date <= today;
+    const planOpen = !!(e.studyGoal || (e.topics || []).length);
+    const wDefault = (k) => DEFAULT_WEIGHT[k] || '';
+    const titleKey = !exam ? 'addExam' : { hw: 'editHw', pres: 'editPres' }[e.kind] || 'editExam';
     openModal(`
-      <h3>${exam ? t('editExam') : t('addExam')} 📅</h3>
+      <h3>${t(titleKey)} ${isHandIn(e) ? '📌' : '📅'}</h3>
       <label class="f" for="esubject">${t('examSubject')}</label>
       <input class="inp" id="esubject" maxlength="40" value="${esc(e.subject)}" placeholder="${t('subjectPh')}" autocomplete="off" ${exam || subs.length ? '' : 'autofocus'}>
-      ${subs.length ? `<div class="chips mt-s" id="esubs">${subs.map((s) => `<button type="button" class="chip ${sameText(s, e.subject) ? 'on' : ''}" data-s="${esc(s)}">${esc(s)}</button>`).join('')}</div>` : ''}
+      ${subs.length ? `<div class="chips mt-s" id="esubs">${subs.map((x) => `<button type="button" class="chip ${sameText(x, e.subject) ? 'on' : ''}" data-s="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
       <label class="f">${t('examKind')}</label>
       <div class="chips" id="ekind">${EXAM_KINDS.map((k) => `<button type="button" class="chip ${e.kind === k ? 'on' : ''}" data-k="${k}" aria-pressed="${e.kind === k}">${t('kind_' + k)}</button>`).join('')}</div>
       <div class="row">
-        <div class="grow"><label class="f" for="edate">${t('date')}</label><input class="inp" type="date" id="edate" value="${e.date || ''}" required></div>
+        <div class="grow"><label class="f" for="edate" id="edatel">${t(isHandIn(e) ? 'dueDate' : 'date')}</label><input class="inp" type="date" id="edate" value="${e.date || ''}" required></div>
         <div class="grow"><label class="f" for="etime">${t('timeOpt')}</label><input class="inp" type="time" id="etime" value="${e.time || ''}"></div>
       </div>
       <label class="f" for="eplace">${t('place')}</label><input class="inp" id="eplace" maxlength="40" value="${esc(e.place || '')}" placeholder="${t('placePh')}">
       <label class="f" for="enote">${t('examNote')}</label><input class="inp" id="enote" maxlength="120" value="${esc(e.note || '')}" placeholder="${t('examNotePh')}">
-      ${exam && exam.date <= ymd() ? `<label class="f" for="egrade">${t('grade')}</label><input class="inp" id="egrade" maxlength="12" value="${esc(e.grade || '')}" placeholder="${t('gradePh')}">` : ''}
+      <div class="row">
+        ${showGrade ? `<div class="grow"><label class="f" for="egrade">${t('grade')}</label><input class="inp" id="egrade" maxlength="12" value="${esc(e.grade || '')}" placeholder="${t('gradePh')}"></div>` : ''}
+        <div class="grow"><label class="f" for="eweight">${t('weightPct')}</label><input class="inp" id="eweight" type="number" inputmode="numeric" min="0" max="100" value="${e.weight || (exam ? '' : wDefault(e.kind))}" placeholder="—"></div>
+        ${showGrade ? '' : '<div class="grow"></div>'}
+      </div>
+      <div class="setrow ${exam && isHandIn(e) ? '' : 'hidden'}" id="edonerow"><div><div class="lbl">✓ ${t('handedIn')}</div></div>
+        <button type="button" class="switch ${e.done ? 'on' : ''}" id="edone" role="switch" aria-checked="${!!e.done}" aria-label="${t('handedIn')}"></button></div>
+      <button type="button" class="detail-toggle" id="eplanbtn" aria-expanded="${planOpen}" aria-controls="eplan">📚 ${t('studyPlan')} ${planOpen ? '▾' : '▸'}</button>
+      <div id="eplan" class="${planOpen ? '' : 'hidden'}">
+        <label class="f" for="egoal">${t('studyGoalH')}</label>
+        <input class="inp" id="egoal" type="number" inputmode="decimal" min="0" max="200" step="0.5" value="${e.studyGoal ? +(e.studyGoal / 60).toFixed(1) : ''}" placeholder="${t('studyGoalPh')}">
+        <label class="f" for="etopics">${t('topicsLbl')}</label>
+        <textarea class="inp" id="etopics" rows="4" maxlength="1500" placeholder="${t('topicsPh')}">${esc((e.topics || []).map((x) => x.t).join('\n'))}</textarea>
+        <p class="tiny mt-s">${t('studyPlanHint')}</p>
+      </div>
       <div class="setrow"><div><div class="lbl">🔔 ${t('examRemind')}</div><div class="desc">${t('examRemindDesc')}</div></div>
         <button type="button" class="switch ${e.remind ? 'on' : ''}" id="eremind" role="switch" aria-checked="${!!e.remind}" aria-label="${t('examRemind')}"></button></div>
       <div class="err" id="eerr" role="alert"></div>
@@ -201,7 +270,7 @@
         ${exam ? `<button class="btn danger" id="edel">${t('del')}</button>` : `<button class="btn soft" data-act="close">${t('cancel')}</button>`}
         <button class="btn" id="esave">${t('save')}</button>
       </div>`, (el) => {
-      let kind = e.kind, remind = !!e.remind;
+      let kind = e.kind, remind = !!e.remind, done = !!e.done, weightTouched = !!exam;
       const subj = $('#esubject', el);
       const sb = $('#esubs', el);
       if (sb) sb.addEventListener('click', (ev) => {
@@ -210,38 +279,58 @@
         $$('#esubs button', el).forEach((x) => x.classList.toggle('on', x === b));
       });
       subj.addEventListener('input', () => { if (sb) $$('#esubs button', el).forEach((x) => x.classList.toggle('on', sameText(x.dataset.s, subj.value))); });
+      const weight = $('#eweight', el);
+      weight.addEventListener('input', () => { weightTouched = true; });
       $('#ekind', el).addEventListener('click', (ev) => {
         const b = ev.target.closest('button'); if (!b) return;
         kind = b.dataset.k;
         $$('#ekind button', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+        $('#edatel', el).textContent = t(isHandIn({ kind }) ? 'dueDate' : 'date');
+        $('#edonerow', el).classList.toggle('hidden', !(exam && isHandIn({ kind })));
+        if (!weightTouched) weight.value = wDefault(kind);
       });
+      const toggle = (btn, on) => { btn.classList.toggle('on', on); btn.setAttribute('aria-checked', on); };
+      $('#edone', el).addEventListener('click', (ev) => { done = !done; toggle(ev.currentTarget, done); });
       $('#eremind', el).addEventListener('click', (ev) => {
         remind = !remind;
-        ev.currentTarget.classList.toggle('on', remind);
-        ev.currentTarget.setAttribute('aria-checked', remind);
+        toggle(ev.currentTarget, remind);
         if (remind) askNotif(true);
+      });
+      $('#eplanbtn', el).addEventListener('click', (ev) => {
+        const open = $('#eplan', el).classList.toggle('hidden') === false;
+        ev.currentTarget.setAttribute('aria-expanded', open);
+        ev.currentTarget.textContent = `📚 ${t('studyPlan')} ${open ? '▾' : '▸'}`;
       });
       $('#esave', el).addEventListener('click', () => {
         const subject = subj.value.trim();
         const date = $('#edate', el).value;
         if (!subject) { $('#eerr', el).textContent = t('errExamSubject'); subj.focus(); return; }
-        if (!isYmd(date)) { $('#eerr', el).textContent = t('errExamDate'); $('#edate', el).focus(); return; }
-        const data = { subject, kind, date, time: $('#etime', el).value || '', place: $('#eplace', el).value.trim(), note: $('#enote', el).value.trim(), remind };
+        if (!isYmd(date)) { $('#eerr', el).textContent = t(isHandIn({ kind }) ? 'errDueDate' : 'errExamDate'); $('#edate', el).focus(); return; }
+        const data = {
+          subject, kind, date, time: $('#etime', el).value || '', place: $('#eplace', el).value.trim(), note: $('#enote', el).value.trim(), remind,
+          weight: clamp(Math.round(Number(weight.value) || 0), 0, 100), done: isHandIn({ kind }) ? done : false,
+        };
         const g = $('#egrade', el);
         if (g) data.grade = g.value.trim();
+        const goal = Math.round(clamp(Number(String($('#egoal', el).value).replace(',', '.')) || 0, 0, 200) * 60);
+        data.studyGoal = goal;
+        if (goal && !(exam && exam.studyGoal)) data.planFrom = today;
+        const oldTopics = (exam && exam.topics) || [];
+        data.topics = $('#etopics', el).value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, 40)
+          .map((tt) => oldTopics.find((x) => sameText(x.t, tt)) || { id: uid(), t: tt.slice(0, 80), done: false });
         if (exam) {
           if (exam.date !== data.date || exam.time !== data.time) Object.keys(S.notified).filter((k) => k.startsWith('x-' + exam.id)).forEach((k) => delete S.notified[k]);
           Object.assign(exam, data);
         } else S.exams.push({ id: uid(), grade: '', ...data });
         save(); closeModal(); render();
         sfx.pop();
-        if (!exam) toast(data.date >= ymd() ? t('examAdded', { c: lc(examCountdown(data)) }) : t('saved'));
+        if (!exam) toast(data.date >= today ? t(isHandIn(data) ? 'dueAdded' : 'examAdded', { c: lc(examCountdown(data)) }) : t('saved'));
       });
-      if (exam) $('#edel', el).addEventListener('click', () => confirmSheet(t('delExamQ'), examTitle(exam), t('del'), () => {
+      if (exam) $('#edel', el).addEventListener('click', () => confirmSheet(t(isHandIn(exam) ? 'delDueQ' : 'delExamQ'), examTitle(exam), t('del'), () => {
         S.exams = S.exams.filter((x) => x.id !== exam.id);
         save(); render(); toast(t('deleted'));
       }));
-    }, { label: exam ? t('editExam') : t('addExam') });
+    }, { label: t(titleKey) });
   }
 
   // Swaps the open sheet for a yes/no question.

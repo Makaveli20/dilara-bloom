@@ -25,10 +25,29 @@
     const bits = [wdLong(dow(e.date)), e.time, e.place].filter(Boolean).map(esc);
     return `<button class="card exam-glance" data-act="go" data-tab="school" data-sub="exams">
       <span class="datebadge" aria-hidden="true"><span class="d">${parseYmd(e.date).getDate()}</span><span class="m">${esc(monthShort(e.date))}</span></span>
-      <span class="grow"><span class="eg-top"><span class="tiny">${t('nextExam')}</span><span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span></span>
+      <span class="grow"><span class="eg-top"><span class="tiny">${t(isHandIn(e) ? 'nextDue' : 'nextExam')}</span><span class="pill ${examUrgency(e)}">${esc(examCountdown(e))}</span></span>
         <span class="class-name ellipsis block">${esc(examTitle(e))}</span>
         <span class="small block">${bits.join(' · ')}</span>
         ${nxt ? `<span class="tiny block then-exam ellipsis">${te('thenExam', { s: examTitle(nxt), d: fmtDate(nxt.date, { day: 'numeric', month: 'short' }) })}</span>` : ''}</span></button>`;
+  }
+  // Today's share of each exam's study plan: minutes to study and the next topic, with a start button.
+  function studyPlanCard() {
+    const list = planExams().slice(0, 3);
+    if (!list.length) return '';
+    const rows = list.map((e) => {
+      const p = studyPlan(e);
+      const when = p.left === 0 ? t(isHandIn(e) ? 'dueTodayLbl' : 'examToday') : t('inDays', { n: p.left });
+      let mins = '';
+      if (e.studyGoal) mins = p.todayGoal && p.todayLeft === 0 ? `<span class="ok-txt">✓ ${t('planDoneToday')}</span>`
+        : p.todayGoal ? `${t('planToday', { t: fmtMins(p.todayLeft) })}${p.doneToday ? ` <span class="tiny">· ${t('planDid', { t: fmtMins(p.doneToday) })}</span>` : ''}` : `<span class="ok-txt">✓ ${t('planGoalMet')}</span>`;
+      const topic = p.nextTopic ? `<span class="plan-topic"><button class="mini-check" data-act="plantopic" data-e="${e.id}" data-id="${p.nextTopic.id}" aria-label="${te('topicDoneAria', { s: p.nextTopic.t })}"></button>
+        <span class="ellipsis">${te('nextTopic', { s: p.nextTopic.t })}</span><span class="tiny">${p.topicsDone}/${p.topics.length}</span></span>` : '';
+      return `<div class="plan-row"><div class="grow">
+          <div class="row"><span class="class-name ellipsis grow">${esc(examTitle(e))}</span><span class="pill ${examUrgency(e)}">${esc(when)}</span></div>
+          ${mins ? `<div class="small mt-xs">${mins}</div>` : ''}${topic}</div>
+        <button class="btn sm" data-act="studystart" data-id="${e.id}" aria-label="${te('startStudy', { s: e.subject })}">▶</button></div>`;
+    }).join('');
+    return `<section class="card plan-card"><div class="card-h"><h2 class="card-t">📚 ${t('studyPlanToday')}</h2></div>${rows}</section>`;
   }
   function attButton(c, d) {
     const k = attKey(d, c.id), v = S.att[k] || '';
@@ -214,6 +233,7 @@
       ${surpriseRows()}
       ${summaryTeaser()}
       ${examGlance()}
+      ${studyPlanCard()}
       ${classesCard()}
       <h2 class="sec plan-h">${t('myPlan')}${isToday ? '' : ` <button class="chip sm-chip" data-act="pickday" data-d="${today}">↩ ${t('today')}</button>`}</h2>
       <div class="weekbar">

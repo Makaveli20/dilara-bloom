@@ -6,7 +6,7 @@
       onboarded: false,
       settings: {
         lang: 'tr', name: 'Dilara', pet: 'bunny', petName: 'Pamuk', focus: 25, short: 5, long: 15, ambient: 'off',
-        theme: 'auto', sfx: true, haptics: true, classRemind: false, wake: '08:00', sleep: '23:30',
+        theme: 'auto', sfx: true, haptics: true, classRemind: false, wake: '08:00', sleep: '23:30', passMark: 50,
       },
       routines: { morning: { time: '08:30', remind: true }, afternoon: { time: '14:00', remind: false }, evening: { time: '22:30', remind: true } },
       habits: [], tasks: [], recurring: [], goals: [], study: [], journal: {}, notified: {},
@@ -36,6 +36,7 @@
     s.tasks.forEach((x) => { if (!Array.isArray(x.sub)) x.sub = []; });
     s.recurring.forEach((r) => { r.done = r.done || {}; r.skip = r.skip || {}; if (!Array.isArray(r.days)) r.days = [0, 1, 2, 3, 4, 5, 6]; });
     s.goals.forEach((g) => { if (!Array.isArray(g.milestones)) g.milestones = []; });
+    s.exams.forEach((e) => { if (!Array.isArray(e.topics)) e.topics = []; });
     // Someone with v1 data has already been using the app: skip the welcome screens.
     if (raw.v !== 2) s.onboarded = !!(s.habits.length || s.tasks.length || s.study.length);
     s.v = 2;

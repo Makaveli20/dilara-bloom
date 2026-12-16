@@ -22,7 +22,7 @@ import org.json.JSONObject;
  * The app sends a small JSON snapshot (see widgetPayload() in the web app) with a week of days, so the widget
  * stays right after midnight and between classes even when the app isn't opened. Shape:
  * {pet, streak, s: {strings}, days: {"YYYY-MM-DD": {l: "Wed 16 Dec", w: "Wed", c: [[start, end, name, room]], t: [done, total, [titles]]}},
- *  exams: [[name, "YYYY-MM-DD", time]]}
+ *  exams: [[name, "YYYY-MM-DD", time, 1 if it is something to hand in]]}
  */
 public class BloomWidget extends AppWidgetProvider {
 
@@ -210,7 +210,9 @@ public class BloomWidget extends AppWidgetProvider {
             if (dd == 0) when = str(s, "examToday", "bugün") + (time.isEmpty() ? "" : " " + time);
             else if (dd == 1) when = str(s, "examTomorrow", "yarın") + (time.isEmpty() ? "" : " " + time);
             else when = str(s, "inDays", "{n} gün").replace("{n}", String.valueOf(dd));
-            return new String[] { "📝 " + str(s, "exam", "Sınav"), e.optString(0) + " · " + when, String.valueOf(dd) };
+            // a 4th value of 1 marks something to hand in (homework, a presentation) rather than an exam
+            String tag = e.optInt(3, 0) == 1 ? "📌 " + str(s, "due", "Teslim") : "📝 " + str(s, "exam", "Sınav");
+            return new String[] { tag, e.optString(0) + " · " + when, String.valueOf(dd) };
         }
         return null;
     }
