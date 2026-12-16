@@ -39,9 +39,12 @@
     const g = GEO[species] || GEO.bunny;
     const mood = opts.mood || 'happy';
     const equip = opts.equip || S.equip || {};
-    const sleep = mood === 'sleep';
+    const sleep = mood === 'sleep', joy = mood === 'joy', miss = mood === 'miss';
+    // joy: happy closed eyes (^ ^) and sparkles; miss: a little tear
     const eyes = sleep
       ? `<path d="M${50 - g.eyeDX - 5} ${g.eyeY} q5 4 10 0 M${50 + g.eyeDX - 5} ${g.eyeY} q5 4 10 0" stroke="#4a3b52" stroke-width="3" fill="none" stroke-linecap="round"/>`
+      : joy
+      ? `<path d="M${50 - g.eyeDX - 5} ${g.eyeY + 2} q5 -7 10 0 M${50 + g.eyeDX - 5} ${g.eyeY + 2} q5 -7 10 0" stroke="#4a3b52" stroke-width="3" fill="none" stroke-linecap="round"/>`
       : `<circle cx="${50 - g.eyeDX}" cy="${g.eyeY}" r="5" fill="#4a3b52"/><circle cx="${50 + g.eyeDX}" cy="${g.eyeY}" r="5" fill="#4a3b52"/><circle cx="${52 - g.eyeDX}" cy="${g.eyeY - 2}" r="1.8" fill="#fff"/><circle cx="${52 + g.eyeDX}" cy="${g.eyeY - 2}" r="1.8" fill="#fff"/>`;
     const cheeks = `<circle cx="${50 - g.cheekDX}" cy="${g.cheekY}" r="6" fill="#ffc2d4" opacity=".8"/><circle cx="${50 + g.cheekDX}" cy="${g.cheekY}" r="6" fill="#ffc2d4" opacity=".8"/>`;
     let body = '';
@@ -63,7 +66,9 @@
         ${cheeks}${eyes}<path d="M45 80 q5 4 10 0" stroke="#5a3a28" stroke-width="2.6" fill="none" stroke-linecap="round"/>
         ${equip.head ? '' : '<circle cx="50" cy="29" r="8" fill="#ffb347" stroke="#f39a2a" stroke-width="1.5"/><path d="M50 21 q4 -5 9 -2 q-4 4 -9 2z" fill="#7cc26a"/>'}`;
     } else {
-      const mouth = sleep
+      const mouth = miss
+        ? '<path d="M44 69 q6 -5 12 0" stroke="#7a4b5f" stroke-width="3" fill="none" stroke-linecap="round"/>'
+        : sleep
         ? '<path d="M44 66 q6 4 12 0" stroke="#7a4b5f" stroke-width="3" fill="none" stroke-linecap="round"/>'
         : '<path d="M42 64 q8 9 16 0" stroke="#7a4b5f" stroke-width="3" fill="#ff9fb8" stroke-linecap="round"/>';
       body = `<ellipse cx="34" cy="22" rx="9" ry="22" fill="#fff" stroke="#f3c6d6" stroke-width="2" transform="rotate(-12 34 22)"/>
@@ -72,9 +77,12 @@
         <ellipse cx="66" cy="24" rx="4.5" ry="15" fill="#ffc7d9" transform="rotate(12 66 24)"/>
         <circle cx="50" cy="60" r="32" fill="#fff" stroke="#f3c6d6" stroke-width="2"/>${cheeks}${eyes}${mouth}`;
     }
+    const extra = joy
+      ? `<path transform="translate(${50 - g.eyeDX - 14} ${g.eyeY - 14})" d="M0 -4 l1.2 2.8 l3 .3 l-2.3 2 l.7 3 l-2.6 -1.6 l-2.6 1.6 l.7 -3 l-2.3 -2 l3 -.3z" fill="#ffd36e"/><path transform="translate(${50 + g.eyeDX + 14} ${g.eyeY - 16}) scale(.8)" d="M0 -4 l1.2 2.8 l3 .3 l-2.3 2 l.7 3 l-2.6 -1.6 l-2.6 1.6 l.7 -3 l-2.3 -2 l3 -.3z" fill="#ffd36e"/>`
+      : miss ? `<path d="M${50 + g.eyeDX + 2} ${g.eyeY + 5} q-3 5 0 7 q3 -2 0 -7z" fill="#8fd0ff"/><path d="M${50 - g.eyeDX - 6} ${g.eyeY - 9} l8 -2 M${50 + g.eyeDX + 6} ${g.eyeY - 9} l-8 -2" stroke="#4a3b52" stroke-width="2" stroke-linecap="round"/>` : '';
     const acc = ['neck', 'face', 'head'].map((slot) => (equip[slot] && ITEM_SVG[equip[slot]] ? ITEM_SVG[equip[slot]](g) : '')).join('');
     const zzz = sleep && opts.zzz ? '<text x="74" y="22" font-size="13" font-weight="800" fill="#9c84e0">z</text><text x="82" y="13" font-size="10" font-weight="800" fill="#9c84e0">z</text>' : '';
-    return `<svg class="mascot ${opts.cls || ''}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">${body}${acc}${zzz}</svg>`;
+    return `<svg class="mascot ${opts.cls || ''}" width="${size}" height="${size}" viewBox="0 0 100 100" aria-hidden="true">${body}${extra}${acc}${zzz}</svg>`;
   }
 
   /* ---------- XP, level, coins ---------- */
@@ -94,7 +102,7 @@
     const cur = xpFor(level), next = xpFor(level + 1);
     return { xp, level, into: xp - cur, need: next - cur, pct: Math.round(((xp - cur) / (next - cur)) * 100) };
   }
-  const coinsEarned = () => Math.floor(xpTotal() / 5);
+  const coinsEarned = () => Math.floor(xpTotal() / 5) + (S.coinsBonus || 0);
   const coins = () => Math.max(0, coinsEarned() - (S.coinsSpent || 0));
   const petStage = (lvl) => (L().stages || I18N.tr.stages)[lvl >= 7 ? 3 : lvl >= 5 ? 2 : lvl >= 3 ? 1 : 0];
 
@@ -126,7 +134,7 @@
     pink: [['🎀', 10, 40], ['💕', 84, 36]], garden: [['🌷', 8, 66], ['🌼', 84, 64], ['☀️', 84, 30]], night: [['⭐', 10, 34], ['✨', 24, 48], ['🌙', 84, 30]],
     library: [['📚', 8, 40], ['🕯️', 86, 36], ['📖', 82, 66]], beach: [['🌴', 6, 46], ['🐚', 84, 68], ['☀️', 84, 30]],
   };
-  const itemOwned = (it, lvl) => it.price === 0 || (it.gift ? lvl >= it.gift : S.owned.includes(it.id));
+  const itemOwned = (it, lvl) => (it.price === 0 && !it.season) || (it.gift ? lvl >= it.gift : S.owned.includes(it.id));
 
   /* ---------- badges ---------- */
   function routineCompletedEver(r) {
@@ -186,7 +194,9 @@
   function petLine() {
     const d = ymd();
     if (petMood() === 'sleep') return t('petSleep');
+    if (petMissing) { petMissing = false; return t('petMissed'); }
     const lines = [];
+    if (isHoliday()) lines.push(t(ymd().slice(5) >= '12-25' || ymd().slice(5) <= '01-06' ? 'petNewYear' : 'petXmas'));
     const water = habitsDue(d).find((h) => (h.target || 1) > 1 && !h.log[d]);
     if (water) lines.push(t('petCount', { e: water.emoji, n: habitCount(water, d), t: water.target, h: water.name }));
     const ex = upcomingExams()[0];

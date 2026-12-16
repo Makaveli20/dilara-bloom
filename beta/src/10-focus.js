@@ -11,14 +11,16 @@
     if (!x.full) return x.minutes >= 10 ? '🌱' : '';
     return x.minutes <= 30 ? '🌷' : x.minutes <= 50 ? '🌸' : x.minutes <= 80 ? '🌻' : '🌳';
   }
-  const plantsBetween = (a, b) => S.study.filter((x) => x.date >= a && x.date <= b).map((x) => ({ p: plantFor(x), x })).filter((o) => o.p);
+  const plantsBetween = (a, b) => S.study.filter((x) => x.date >= a && x.date <= b).map((x) => ({ p: plantOf(x), x })).filter((o) => o.p);
   function gardenHtml(ws, big) {
     const plants = plantsBetween(ws, addDays(ws, 6));
-    if (!plants.length) return `<div class="garden empty-g">${t('gardenEmpty')}</div>`;
-    const max = big ? 35 : 21;
+    if (!plants.length) return `<div class="garden empty-g ${isNight() ? 'night' : ''}">${t('gardenEmpty')}${gardenPet()}</div>`;
+    return gardenScene(plants, big ? 35 : 21, big);
+  }
+  function gardenScene(plants, max, big) {
     const shown = plants.slice(-max);
-    return `<div class="garden ${big ? 'big' : ''}" role="img" aria-label="${esc(t('gardenAria', { n: plants.length }))}"><span class="sun" aria-hidden="true">☀️</span>
-      ${shown.map((o, i) => `<span class="plant ${o.p === '🌱' ? 'sm' : ''}" style="animation-delay:${Math.min(i, 20) * 40}ms" title="${esc(o.x.subject || t('focus'))} · ${esc(fmtMins(o.x.minutes))}">${o.p}</span>`).join('')}</div>`;
+    return `<div class="garden ${big ? 'big' : ''} ${isNight() ? 'night' : ''} s-${seasonOf()}" role="img" aria-label="${esc(t('gardenAria', { n: plants.length }))}">${gardenExtras(plants.length)}
+      ${shown.map((o, i) => `<span class="plant ${o.p === '🌱' ? 'sm' : ''} ${rareOf(o.x) ? 'rare' : ''}" style="animation-delay:${Math.min(i, 20) * 40}ms" title="${esc(o.x.subject || t('focus'))} · ${esc(fmtMins(o.x.minutes))}">${o.p}</span>`).join('')}</div>`;
   }
   function weeklyGoalsCard() {
     const goals = S.courses.filter((c) => c.goal > 0);
@@ -86,7 +88,13 @@
       if (plants.length) weeks.push({ s, e, plants, mins: studyBetween(s, e) });
     }
     const legend = [['🌱', 'plantPartial'], ['🌷', 'plant30'], ['🌸', 'plant50'], ['🌻', 'plant80'], ['🌳', 'plantLong']];
+    const all = plantsBetween('0000-00-00', '9999-99-99'), found = rareFound();
     return `${subHead(t('gardenTitleFull') + ' 🌷')}
+      ${all.length ? `<section class="card"><div class="card-h"><div class="card-t">${t('myGarden')}</div><span class="tiny">${t('flowersN', { n: all.length })}</span></div>${gardenScene(all, 63, true)}
+        <p class="tiny mt-s">${t('myGardenHint')}</p></section>` : ''}
+      <section class="card"><div class="card-h"><div class="card-t">${t('rareTitle')}</div><span class="tiny">${found.size}/${RARE.length}</span></div>
+        <div class="rares">${RARE.map(([e, n]) => found.has(e) ? `<span class="rare-on"><b aria-hidden="true">${e}</b>${esc(n[li()])}</span>` : `<span class="rare-off"><b aria-hidden="true">❔</b>${t('rareUnknown')}</span>`).join('')}</div>
+        <p class="tiny mt-s">${t('rareHint')}</p></section>
       <section class="card"><div class="card-h"><div class="card-t">${t('thisWeek')}</div><span class="tiny">${esc(fmtMins(studyBetween(ws, addDays(ws, 6))))}</span></div>${gardenHtml(ws, true)}</section>
       <section class="card"><div class="card-t">${t('gardenLegend')}</div>
         <div class="legend">${legend.map(([e, k]) => `<span><b aria-hidden="true">${e}</b> ${t(k)}</span>`).join('')}</div></section>
@@ -125,7 +133,9 @@
     if (wasFocus) {
       const m = Math.round(modeLen('focus') / 60);
       logStudy(m, true);
-      plant = plantFor({ full: true, minutes: m });
+      const last = S.study[S.study.length - 1];
+      plant = plantOf(last);
+      rareToast(last);
       T.round += 1;
       T.mode = T.round % 4 === 0 ? 'long' : 'short';
     } else T.mode = 'focus';

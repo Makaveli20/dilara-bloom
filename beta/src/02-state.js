@@ -13,7 +13,7 @@
       timer: null, journey: null, journeysDone: [], challenges: [], challengesDone: [], chCheckins: 0, lettersRead: {},
       inbox: [], inboxSeen: {}, surprises: [],
       courses: [], slots: [], att: {}, exams: [], notes: [], specials: [], aiChat: [],
-      coinsSpent: 0, owned: [], equip: { head: null, face: null, neck: null, room: 'pink' },
+      coinsSpent: 0, coinsBonus: 0, care: {}, advent: null, lastDay: null, petJoyAt: 0, owned: [], equip: { head: null, face: null, neck: null, room: 'pink' },
       badgesSeen: null, levelSeen: null, hints: {}, backup: { on: false, code: null, lastAt: null, err: null },
     };
   }
@@ -31,7 +31,7 @@
     s.backup = { ...d.backup, ...(raw.backup || {}) };
     ['habits', 'tasks', 'recurring', 'goals', 'study', 'journeysDone', 'challenges', 'challengesDone', 'inbox', 'surprises',
       'courses', 'slots', 'exams', 'notes', 'specials', 'aiChat', 'owned'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
-    ['journal', 'notified', 'lettersRead', 'inboxSeen', 'att', 'hints'].forEach((k) => { if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}; });
+    ['journal', 'notified', 'lettersRead', 'inboxSeen', 'att', 'hints', 'care'].forEach((k) => { if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}; });
     s.habits.forEach((h) => { if (!Array.isArray(h.days)) h.days = [0, 1, 2, 3, 4, 5, 6]; if (!h.log || typeof h.log !== 'object') h.log = {}; });
     s.tasks.forEach((x) => { if (!Array.isArray(x.sub)) x.sub = []; });
     s.recurring.forEach((r) => { r.done = r.done || {}; r.skip = r.skip || {}; if (!Array.isArray(r.days)) r.days = [0, 1, 2, 3, 4, 5, 6]; });

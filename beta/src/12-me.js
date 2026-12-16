@@ -4,12 +4,13 @@
     const P = petLevel();
     const room = opts.room || S.equip.room || 'pink';
     const deco = (ROOM_DECO[room] || []).map(([e, x, y]) => `<span class="deco" style="left:${x}%;top:${y}%" aria-hidden="true">${e}</span>`).join('');
-    const mood = petMood();
-    return `<section class="room r-${room}">${deco}
+    const mood = petMoodNow();
+    return `<section class="room r-${room}">${deco}${roomSnows(room) ? snowHtml() : ''}
       ${opts.compact ? '' : `<div class="row between room-top"><div><div class="who-name">${esc(S.settings.petName)}</div><div class="tiny">${t('levelN', { n: P.level })} · ${esc(petStage(P.level))}</div></div><span class="coins" aria-label="${esc(t('coinsAria', { n: coins() }))}">🪙 ${coins()}</span></div>`}
       <button class="stage" data-act="petpoke" aria-label="${te('petPokeAria')}">${mascot(opts.size || petSize(P.level), { mood, cls: 'bob', zzz: true, equip: opts.equip })}</button>
       ${opts.compact ? '' : `<div class="xpbar" aria-hidden="true"><i style="width:${P.pct}%"></i></div>
-      <div class="tiny row between"><span>${P.into} / ${P.need} XP</span><span>${t('toLevel', { n: P.level + 1 })}</span></div>`}
+      <div class="tiny row between"><span>${P.into} / ${P.need} XP</span><span>${t('toLevel', { n: P.level + 1 })}</span></div>
+      ${careRow()}`}
     </section>`;
   }
   const isStandalone = () => IS_NATIVE || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
@@ -41,27 +42,35 @@
     return `
       <div class="top"><div><h1 class="hello">${esc(S.settings.name)} 🎀</h1><div class="sub">${te('meSub')}</div></div></div>
       ${roomHtml()}
+      ${adventCard()}
       <div class="row two-btn">
         <button class="btn alt grow" data-act="go" data-tab="me" data-sub="wardrobe">👗 ${t('wardrobe')}</button>
         <button class="btn alt grow" data-act="go" data-tab="me" data-sub="badges">🏅 ${t('badges')} · ${earned}/${BADGES.length}</button>
       </div>
       <div class="tiles mt">${tiles.map(([k, e, n, d]) => `<button class="tile" data-act="go" data-tab="me" data-sub="${k}"><span class="te" aria-hidden="true">${e}</span><span><span class="tn block">${esc(n)}</span><span class="td block">${esc(d)}</span></span></button>`).join('')}</div>`;
   }
+  // Each tap: a little move (bounce, hop, spin or wiggle), hearts, and a word; three quick taps tickle.
+  const POKE_MOVES = ['boing', 'hop', 'spin', 'wiggle'];
+  let pokeTaps = [];
   function petPoke() {
     const stage = $('.room .stage');
     if (!stage) return;
-    const old = $('.bubble', stage);
-    if (old) old.remove();
-    const b = document.createElement('div');
-    b.className = 'bubble';
-    b.setAttribute('role', 'status');
-    b.textContent = petLine();
-    stage.appendChild(b);
+    const now = Date.now();
+    pokeTaps = pokeTaps.filter((x) => now - x < 1500).concat(now);
+    const tickled = pokeTaps.length >= 3 && petMood() !== 'sleep';
+    if (tickled) pokeTaps = [];
+    const wasMissing = petMissing;
+    petSay(tickled ? t('petTickle') : petLine());
+    if (wasMissing || tickled) { petCheer(); quietSave(); }
     const m = $('.mascot', stage);
-    if (m && !reduceMotion()) { m.classList.remove('bob', 'boing'); void m.getBoundingClientRect(); m.classList.add('boing'); setTimeout(() => { m.classList.remove('boing'); m.classList.add('bob'); }, 520); }
-    sfx.pop(); haptic(12);
-    clearTimeout(petPoke.tm);
-    petPoke.tm = setTimeout(() => b.remove(), 4500);
+    if (m && !reduceMotion()) {
+      const mv = tickled ? 'wiggle' : POKE_MOVES[Math.floor(Math.random() * POKE_MOVES.length)];
+      m.classList.remove('bob', ...POKE_MOVES); void m.getBoundingClientRect(); m.classList.add(mv);
+      setTimeout(() => { m.classList.remove(mv); m.classList.add('bob'); }, 700);
+    }
+    if (petMood() !== 'sleep') petHearts(tickled ? 5 : 2);
+    sfx.pop(); haptic(tickled ? [10, 40, 10] : 12);
+    if (wasMissing) setTimeout(render, 1200);
   }
 
   /* wardrobe */
@@ -70,6 +79,8 @@
     if (eq) return { cls: 'on', txt: `<span class="pr own">✓ ${t('wearing')}</span>` };
     if (itemOwned(it, P.level)) return { cls: '', txt: `<span class="pr own">${it.slot === 'room' ? t('useIt') : t('wearIt')}</span>` };
     if (it.gift) return { cls: 'locked', txt: `<span class="pr">🔒 ${t('levelN', { n: it.gift })}</span>` };
+    if (it.advent) return { cls: 'locked', txt: `<span class="pr">🔒 🎄 ${it.advent} ${esc(t('decShort'))}</span>` };
+    if (it.season && it.price === 0) return { cls: '', txt: `<span class="pr own">🎁 ${t('free')}</span>` };
     return { cls: coins() >= it.price ? '' : 'locked', txt: `<span class="pr">🪙 ${it.price}</span>` };
   }
   function viewWardrobe() {
@@ -79,11 +90,11 @@
     return `${subHead(t('wardrobe') + ' 👗', `<span class="coins solo">🪙 ${coins()}</span>`)}
       ${roomHtml({ compact: true, size: 130 })}
       <div class="seg" role="tablist">${slots.map(([k, e]) => `<button role="tab" aria-selected="${slot === k}" class="${slot === k ? 'on' : ''}" data-act="shopslot" data-k="${k}">${e} ${t('slot_' + k)}</button>`).join('')}</div>
-      <div class="shop mt">${SHOP.filter((it) => it.slot === slot).map((it) => {
+      <div class="shop mt">${SHOP.filter((it) => it.slot === slot && ((it.advent ? adventOn() : inSeason(it)) || itemOwned(it, P.level))).map((it) => {
         const st = shopStatus(it, P);
-        return `<button class="${st.cls}" data-act="shopitem" data-id="${it.id}"><span class="ic" aria-hidden="true">${it.ic}</span><span>${esc(it.name[li()])}</span>${st.txt}</button>`;
+        return `<button class="${st.cls}" data-act="shopitem" data-id="${it.id}">${it.season ? `<span class="stag" aria-label="${esc(t('seasonal'))}">${SEASON_IC[it.season]}</span>` : ''}<span class="ic" aria-hidden="true">${it.ic}</span><span>${esc(it.name[li()])}</span>${st.txt}</button>`;
       }).join('')}</div>
-      <p class="tiny center mt">${t('coinHint')}</p>
+      <p class="tiny center mt">${t('coinHint')} ${t('seasonHint', { s: SEASON_IC[isHoliday() ? 'xmas' : seasonOf()] })}</p>
       <h2 class="sec">${t('choosePet')}</h2>
       <div class="petpick">${['bunny', 'llama', 'capy'].map((k) => `<button class="${S.settings.pet === k ? 'on' : ''}" data-act="pickpet" data-p="${k}" aria-pressed="${S.settings.pet === k}">${mascot(64, { species: k })}<span>${t(k)}</span></button>`).join('')}</div>`;
   }
@@ -98,11 +109,13 @@
       return;
     }
     if (it.gift) { toast(t('giftAtLevel', { n: it.gift })); return; }
+    if (it.advent) { toast(t('adventItemHint', { n: it.advent })); return; }
+    if (!inSeason(it)) { toast(t('outOfSeason')); return; }
     const preview = it.slot === 'room' ? roomHtml({ compact: true, size: 110, room: it.id }) : `<div class="center">${mascot(130, { equip: { ...S.equip, [it.slot]: it.id } })}</div>`;
     const enough = coins() >= it.price;
     openModal(`<h3>${it.ic} ${esc(it.name[li()])}</h3>${preview}
-      <p class="center small">${enough ? t('buyQ', { p: it.price, c: coins() }) : t('needMore', { n: it.price - coins() })}</p>
-      <div class="actions"><button class="btn soft" data-act="close">${enough ? t('cancel') : t('ok')}</button>${enough ? `<button class="btn" id="buy">🪙 ${t('buy')}</button>` : ''}</div>`, (el) => {
+      <p class="center small">${enough ? (it.price ? t('buyQ', { p: it.price, c: coins() }) : t('freeGiftQ')) : t('needMore', { n: it.price - coins() })}</p>
+      <div class="actions"><button class="btn soft" data-act="close">${enough ? t('cancel') : t('ok')}</button>${enough ? `<button class="btn" id="buy">${it.price ? '🪙 ' + t('buy') : '🎁 ' + t('takeIt')}</button>` : ''}</div>`, (el) => {
       const b = $('#buy', el);
       if (b) b.addEventListener('click', () => {
         if (coins() < it.price || S.owned.includes(it.id)) { closeModal(); return; }

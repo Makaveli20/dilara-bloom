@@ -26,6 +26,7 @@
     setTimeout(() => toast('💌 ' + t('pairedOk', { from: fromName() })), 900);
   }
   applyTheme();
+  petNoteVisit();
   syncJourney();
   window.BLOOM_APPLY_INBOX = applyInbox;
   window.BLOOM_APPLY_TOGETHER = applyTogether;

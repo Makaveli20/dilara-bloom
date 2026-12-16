@@ -277,6 +277,8 @@
     sumweek: ({ n }) => { const cur = mondayOf(ymd()); const v = addDays(ui.sumWs || cur, Number(n)); ui.sumWs = v > cur ? cur : v; render(); },
     sharesummary: ({ ws }) => shareSummary(ws),
     petpoke: () => petPoke(),
+    petcare: ({ k }) => petCare(k),
+    advent: () => adventSheet(),
     shopslot: ({ k }) => { ui.shopSlot = k; render(); },
     shopitem: ({ id }) => shopItem(id),
     pickpet: ({ p }) => {

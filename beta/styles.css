@@ -679,3 +679,60 @@ textarea.inp.ai-box { flex: 1; min-height: 48px; resize: none; line-height: 1.4;
 .meta .tg { white-space: nowrap; color: var(--muted); }
 .meta .tg.on { color: var(--pink-d); }
 .tg-note { margin: -4px 0 6px; padding: 8px 12px; border-radius: 12px; background: var(--bg2); }
+
+/* pet life: care row, poke moves, floating hearts, snow, the holiday calendar */
+.care { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; position: relative; z-index: 1; }
+.care .btn { flex: 1 1 0; min-width: 0; }
+.care .love { flex-basis: 100%; text-align: center; font-size: 15px; letter-spacing: 2px; }
+.room .stage { overflow: visible; }
+.fly { position: absolute; bottom: 6px; font-size: 26px; pointer-events: none; animation: fly .75s ease-in forwards; }
+.fly.feed { left: 18%; } .fly.toy { right: 18%; }
+@keyframes fly { to { bottom: 45%; left: 46%; right: auto; transform: scale(.5); opacity: 0; } }
+.heartfly { position: absolute; bottom: 40%; font-size: 18px; pointer-events: none; animation: heartup 1.4s ease-out forwards; }
+@keyframes heartup { from { transform: translateY(0) scale(.6); opacity: 0; } 20% { opacity: 1; } to { transform: translateY(-70px) scale(1.1); opacity: 0; } }
+.mascot.hop { animation: hop .6s ease; }
+@keyframes hop { 0%,100% { transform: translateY(0); } 40% { transform: translateY(-18px) scale(1.04, .96); } 70% { transform: translateY(0) scale(1.06, .94); } }
+.mascot.spin { animation: spin .65s ease; }
+@keyframes spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+.mascot.wiggle { animation: wiggle .6s ease 1; }
+.snow { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.snow i { position: absolute; top: -12px; font-style: normal; font-size: 11px; color: #fff; text-shadow: 0 0 2px rgba(120,140,200,.6); animation: snow 7s linear infinite; }
+.snow.leaves i { font-size: 14px; animation-duration: 8s; }
+@keyframes snow { from { transform: translateY(0) translateX(0); } 50% { transform: translateY(90px) translateX(8px); } to { transform: translateY(200px) translateX(-6px); } }
+.room.r-xmas { background: radial-gradient(circle at 84% 14%, #fff7c2 0 3%, transparent 4%), linear-gradient(180deg, #2f4a7a 0%, #4b6aa3 62%, #eef4ff 62%, #dfe8f7 100%); color: #f4f7ff; }
+.room.r-snowy { background: linear-gradient(180deg, #cfe3f7 0%, #eaf3fc 62%, #ffffff 62%, #e6eef8 100%); }
+.room.r-spring { background: linear-gradient(180deg, #ffeaf3 0%, #f6fbff 62%, #cdeec0 62%, #b6e3a6 100%); }
+.room.r-autumn { background: linear-gradient(180deg, #ffe7cf 0%, #fff4e8 62%, #e8b27a 62%, #d99a5c 100%); }
+.room.r-xmas .who-name, .room.r-xmas .room-top .tiny { color: #f4f7ff; }
+.shop button { position: relative; }
+.shop .stag { position: absolute; top: 6px; left: 8px; font-size: 13px; }
+.advent { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; color: var(--ink); background: linear-gradient(135deg, #e9f6ee, #fdecef); }
+[data-theme="dark"] .advent { background: linear-gradient(135deg, #1f3a2c, #3a2230); }
+.adv-ic { font-size: 30px; }
+.adv-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-top: 10px; }
+.adv-door { aspect-ratio: 1; border-radius: 12px; background: #e8455e; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 12px; box-shadow: var(--shadow); }
+.adv-door:nth-child(3n) { background: #3fa36b; } .adv-door:nth-child(5n) { background: #c9a227; }
+.adv-door b { font-size: 13px; } .adv-door span { font-size: 14px; line-height: 1.1; }
+.adv-door.today { outline: 3px solid var(--pink-d); outline-offset: 1px; animation: wiggle 1.2s ease 2; }
+.adv-door.locked { background: var(--bg2); color: var(--muted); box-shadow: none; }
+.adv-door.open { background: var(--card); color: var(--ink); }
+
+/* living garden: night sky, critters, snow or leaves by season, the pet strolling and watering */
+.garden.night { background: radial-gradient(circle at 20% 18%, #fff 0 1px, transparent 2px), radial-gradient(circle at 60% 10%, #fff 0 1px, transparent 2px), linear-gradient(180deg, #1d2148 0%, #2c3166 52%, #24402d 52%, #1e3626 100%); }
+.garden.night.empty-g { color: #dfe8ff; }
+.garden { overflow: hidden; padding-bottom: 44px; }
+.garden .plant.rare { filter: drop-shadow(0 0 6px rgba(255, 215, 110, .9)); }
+.garden .bug { position: absolute; font-size: 16px; pointer-events: none; }
+.garden .fly1 { top: 18%; left: 10%; animation: flutter 9s ease-in-out infinite; }
+.garden .fly2 { top: 30%; left: 60%; animation: flutter 11s ease-in-out infinite reverse; }
+@keyframes flutter { 0%,100% { transform: translate(0, 0); } 25% { transform: translate(60px, -10px); } 50% { transform: translate(120px, 8px); } 75% { transform: translate(50px, 14px); } }
+.gpet { position: absolute; bottom: 2px; left: 4%; width: 40px; height: 40px; animation: stroll 26s ease-in-out infinite; pointer-events: none; }
+.gpet .mascot { display: block; }
+.gpet .drop { position: absolute; right: -6px; top: 8px; font-size: 11px; font-style: normal; opacity: 0; animation: water 26s linear infinite; }
+@keyframes stroll { 0% { left: 4%; transform: scaleX(1); } 45% { left: calc(96% - 40px); transform: scaleX(1); } 50% { left: calc(96% - 40px); transform: scaleX(-1); } 95% { left: 4%; transform: scaleX(-1); } 100% { left: 4%; transform: scaleX(1); } }
+@keyframes water { 0%, 20%, 30%, 70%, 80%, 100% { opacity: 0; transform: translateY(0); } 23%, 73% { opacity: 1; } 28%, 78% { opacity: 0; transform: translateY(14px); } }
+.rares { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; margin-top: 8px; }
+.rares span { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 11.5px; font-weight: 700; text-align: center; padding: 8px 4px; border-radius: 14px; background: var(--bg2); }
+.rares b { font-size: 24px; }
+.rares .rare-off { color: var(--muted); opacity: .75; }
+@media (prefers-reduced-motion: reduce) { .snow, .garden .bug, .gpet .drop { display: none; } .gpet { animation: none; } }

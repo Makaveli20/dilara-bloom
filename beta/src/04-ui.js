@@ -88,6 +88,7 @@
     }
   }
   function celebrate(level) {
+    petCheer();
     if (level === 'big') { confetti(120); sfx.success(); haptic([30, 40, 30]); }
     else if (level === 'mid') { confetti(45); sfx.pop(); haptic(25); }
     else { sfx.pop(); haptic(15); }

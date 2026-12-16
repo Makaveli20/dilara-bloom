@@ -227,7 +227,7 @@
         <div class="grow"><h1 class="hello">${esc(greeting())}, ${esc(S.settings.name)} 💕</h1>
           <div class="sub">${esc(fmtDate(today, { weekday: 'long', day: 'numeric', month: 'long' }))}</div></div>
         <button class="petring" data-act="go" data-tab="me" aria-label="${te('petRingAria', { pct: p.pct })}">
-          ${ring(p.pct, 66, 6, 'pr')}${mascot(50, { mood: petMood() })}<span class="pct">${p.pct}%</span></button>
+          ${ring(p.pct, 66, 6, 'pr')}${mascot(50, { mood: petMoodNow() })}<span class="pct">${p.pct}%</span></button>
       </header>
       ${updateCard()}
       ${fromCard()}
