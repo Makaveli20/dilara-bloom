@@ -319,6 +319,7 @@
     reset: () => confirmSheet(t('resetData'), t('resetConfirm'), t('yesReset'), () => {
       const lang = S.settings.lang;
       S = defaults(); S.settings.lang = lang;
+      syncResetTo(null);
       ui.date = ymd(); ui.onb = null;
       save(); applyTheme(); go('today');
     }),
@@ -466,6 +467,7 @@
             S = migrate(data);
             S.backup = keepBackup;
             S.onboarded = true;
+            syncForce = true;
             save(); applyTheme(); go('today'); toast(t('imported'));
           });
         } catch (err) { toast(t('importFail')); }

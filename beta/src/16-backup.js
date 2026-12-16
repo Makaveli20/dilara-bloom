@@ -72,9 +72,7 @@
     if (navigator.onLine === false) { if (manual) toast(t('backupErrNet')); return false; }
     backupBusy = true;
     try {
-      const { id, doc } = await encryptState(S.backup.code, S);
-      await R.backupPut(id, doc);
-      S.backup.lastAt = doc.at;
+      await syncOnce(manual);
       S.backup.err = null;
       quietSave();
       if (manual) toast(t('backupDone'));
@@ -124,12 +122,31 @@
           let data;
           try { data = await decryptDoc(code, doc); } catch (e) { throw Object.assign(new Error('bad'), { code: 'bad-code' }); }
           const when = new Date(doc.at).toLocaleString(locale(), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
-          confirmSheet(t('restoreQ'), t('restoreQBody', { t: when }), t('restoreBtn'), () => {
-            S = migrate(data);
+          const hasMine = S.onboarded && (S.habits.length || S.tasks.length || S.study.length || S.notes.length || S.exams.length);
+          const linkTo = (mode) => {
+            closeModal();
+            const mine = syncable(S);
+            const keepTheme = {};
+            LOCAL_SETTINGS.forEach((k) => { keepTheme[k] = S.settings[k]; });
+            const remote = syncable(data);
+            S = migrate(mode === 'merge' ? mergeStates(null, mine, remote) : remote);
+            Object.assign(S.settings, keepTheme);
             S.backup = { on: true, code, lastAt: doc.at, err: null };
             S.onboarded = true;
-            save(); applyTheme(); go('today'); toast(t('restored'));
-          });
+            syncResetTo(remote);
+            save(); applyTheme(); go('today'); toast(t(mode === 'merge' ? 'syncLinked' : 'restored'));
+            if (mode === 'merge') scheduleBackup(true);
+          };
+          if (!hasMine) { linkTo('replace'); return; }
+          openModal(`<div class="center" style="font-size:44px" aria-hidden="true">🔗</div>
+            <h3 class="center">${t('syncFoundT')}</h3>
+            <p class="small center">${t('syncFoundBody', { t: when })}</p>
+            <div class="stack mt-s"><button class="btn" id="lmerge">${t('syncMerge')}</button>
+            <button class="btn soft" id="lrepl">${t('syncReplace')}</button>
+            <button class="btn ghost" data-act="close">${t('cancel')}</button></div>`, (m) => {
+            $('#lmerge', m).addEventListener('click', () => linkTo('merge'));
+            $('#lrepl', m).addEventListener('click', () => linkTo('replace'));
+          }, { label: t('syncFoundT') });
         } catch (e) {
           err.textContent = backupErrText((e && (e.code || e.name)) || 'error');
           btn.disabled = false; btn.textContent = t('restoreBtn');
@@ -143,6 +160,7 @@
     const today = ymd(), d = (n) => addDays(today, n), mon = mondayOf(today);
     const keep = { lang: S.settings.lang, theme: S.settings.theme };
     S = defaults();
+    setBase(null);
     Object.assign(S.settings, keep, { name: 'Dilara', pet: 'bunny', petName: 'Pamuk' });
     S.onboarded = true;
     const C = (name, color, room, teacher, slots, limit, goal) => {

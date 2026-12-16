@@ -4,6 +4,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { if (S.backup.on) scheduleBackup(true); return; }
     notesShown();
+    if (S.backup.on && S.backup.code) syncSoon(400);
     loop();
     checkReminders();
     syncJourney();
@@ -27,6 +28,8 @@
   }
   applyTheme();
   petNoteVisit();
+  syncPoll();
+  syncSoon(1500);
   syncJourney();
   window.BLOOM_APPLY_INBOX = applyInbox;
   window.BLOOM_APPLY_TOGETHER = applyTogether;
@@ -45,7 +48,7 @@
     // Android app: reminders are scheduled with the phone, the widget gets fresh data, taps open the right tab.
     NATIVE.setChannels(nativeNames());
     NATIVE.onAction(nativeAction);
-    NATIVE.onResume(() => { nativeHidden = false; notesShown(); applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
+    NATIVE.onResume(() => { nativeHidden = false; notesShown(); syncSoon(600); applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
     NATIVE.onPause(() => { nativeHidden = true; planNative(true); if (S.backup.on) scheduleBackup(true); });
     notesWatch();
     applyNativeActions();
@@ -56,5 +59,5 @@
   checkReminders();
   setInterval(loop, 1000);
   setInterval(slowLoop, 20000);
-  if (IS_BETA) window.__bloomTest = { parseQuick, state: () => S, weekStats, encryptState, decryptDoc, newBackupCode, applyInbox, applyTogether, pushTogether, surpriseProgress };
+  if (IS_BETA) window.__bloomTest = { parseQuick, state: () => S, weekStats, encryptState, decryptDoc, newBackupCode, applyInbox, applyTogether, pushTogether, surpriseProgress, save, runBackup, mergeStates };
 })();
