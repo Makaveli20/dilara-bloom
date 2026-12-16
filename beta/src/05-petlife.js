@@ -146,7 +146,7 @@
     const A = adventState(), today = Number(ymd().slice(8));
     const cell = (d) => {
       const got = A.o[d];
-      if (got) return `<button class="adv-door open" disabled aria-label="${d}"><b>${d}</b><span>${got === 'partyhat' ? '🥳' : '🪙' + got}</span></button>`;
+      if (got) return `<button class="adv-door open" data-g="${d}" aria-label="${d} ✓ ${esc(A.g && A.g[d] || '')}"><b>${d}</b><span>${got === 'partyhat' ? '🥳' : '🪙' + got}</span></button>`;
       if (d > today) return `<button class="adv-door locked" disabled aria-label="${d} 🔒"><b>${d}</b></button>`;
       return `<button class="adv-door ${d === today ? 'today' : ''}" data-d="${d}" aria-label="${esc(t('adventOpen', { n: d }))}"><b>${d}</b><span>🎁</span></button>`;
     };
@@ -155,22 +155,42 @@
       <div class="actions"><button class="btn" data-act="close">${t('close')}</button></div>`, (el) => {
       el.querySelector('.adv-grid').addEventListener('click', (ev) => {
         const b = ev.target.closest('[data-d]');
-        if (!b) return;
-        const d = Number(b.dataset.d);
-        if (A.o[d] || d > Number(ymd().slice(8))) return;
+        if (b) return adventDay(Number(b.dataset.d));
+        const g = ev.target.closest('[data-g]');
+        const goal = g && A.g && A.g[g.dataset.g];
+        if (goal) toast('✓ ' + goal);
+      });
+    }, { label: t('adventTitle') });
+  }
+
+  // Each box opens with a small personal goal for that day (not the pet or the garden): she does it, then opens it.
+  function adventDay(d) {
+    const A = adventState();
+    if (A.o[d] || d > Number(ymd().slice(8))) return;
+    const goals = L().advGoals || I18N.tr.advGoals;
+    const goal = goals[(d - 1) % goals.length];
+    openModal(`<div class="center adv-big" aria-hidden="true">🎁</div>
+      <h3 class="center">${t('adventDayT', { n: d })}</h3>
+      <p class="small center">${t('adventGoalLead')}</p>
+      <div class="card adv-goal center">${esc(goal)}</div>
+      <div class="actions"><button class="btn soft" id="advback">${t('adventLater')}</button><button class="btn" id="advdo">✓ ${t('adventDid')}</button></div>`, (el) => {
+      $('#advback', el).addEventListener('click', () => adventSheet());
+      $('#advdo', el).addEventListener('click', () => {
+        if (A.o[d]) return;
         const r = adventReward(d);
         A.o[d] = r;
+        A.g = A.g || {};
+        A.g[d] = goal;
         if (r === 'partyhat') { if (!S.owned.includes('partyhat')) S.owned.push('partyhat'); }
         else S.coinsBonus = (S.coinsBonus || 0) + r;
         petCheer();
         save();
-        b.classList.add('open'); b.disabled = true; b.removeAttribute('data-d');
-        b.innerHTML = `<b>${d}</b><span>${r === 'partyhat' ? '🥳' : '🪙' + r}</span>`;
         sfx.coin(); haptic(15);
-        if (r === 'partyhat') { confetti(90); toast(t('adventHat')); } else toast(t('adventCoins', { n: r }));
+        adventSheet();
         render();
+        if (r === 'partyhat') { confetti(90); toast(t('adventHat')); } else { confetti(30); toast(t('adventCoins', { n: r })); }
       });
-    }, { label: t('adventTitle') });
+    }, { label: t('adventDayT', { n: d }) });
   }
 
   /* the garden: every focus session leaves a plant for good; now and then a rare flower */
