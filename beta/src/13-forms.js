@@ -243,12 +243,41 @@
     S.tasks.push({ id: uid(), title, date: v.date, time: v.time, priority: v.priority, remind: v.remind, done: false, sub: v.sub || [] });
     return v.date;
   }
-  function quickAdd() {
+  // The + sheet: a task (the default) or a note, picked with the tabs on top. Text she typed moves along when she switches.
+  function qaModes(mode) {
+    const modes = [['task', '✏️ ' + t('qaTask')], ['note', '📝 ' + t('qaNote')]];
+    return `<div class="seg qa-seg" role="tablist" aria-label="${t('qaWhat')}">${modes.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === mode}" class="${k === mode ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`;
+  }
+  function bindQaModes(el, text) {
+    $('.qa-seg', el).addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (b && !b.classList.contains('on')) quickAdd(b.dataset.m, text());
+    });
+  }
+  function quickNote(carry) {
+    let course = '';
+    openModal(`${qaModes('note')}
+      <textarea class="inp mt" id="qnote" rows="5" maxlength="5000" placeholder="${t('qaNotePh')}" aria-label="${t('qaNote')}" autofocus>${esc(carry || '')}</textarea>
+      ${S.courses.length ? `<label class="f">${t('noteCourse')}</label>${courseChips('qncourse', '')}` : ''}
+      <div class="err" id="qnerr" role="alert"></div>
+      <div class="actions"><button class="btn soft" data-act="close">${t('cancel')}</button><button class="btn" id="qnsave">${t('save')}</button></div>`, (el) => {
+      const box = $('#qnote', el);
+      bindQaModes(el, () => box.value);
+      bindCourseChips($('#qncourse', el), (id) => { course = id; });
+      $('#qnsave', el).addEventListener('click', () => {
+        if (!box.value.trim()) { $('#qnerr', el).textContent = t('errNote'); box.focus(); return; }
+        const n = makeNote(box.value, course);
+        save(); closeModal(); sfx.pop(); render();
+        toast(t('noteSaved'), { label: t('open'), fn: () => openNote(n.id) });
+      });
+    }, { label: t('qaNote') });
+  }
+  function quickAdd(mode, carry) {
+    if (mode === 'note') return quickNote(carry);
     const base = ui.date;
     const ignore = new Set();
-    openModal(`
-      <h3>${t('newTask')} ✏️</h3>
-      <input class="inp big" id="qtext" maxlength="160" placeholder="${t('qaPh')}" autocomplete="off" enterkeyhint="done" aria-label="${t('title')}" aria-describedby="qhint" autofocus>
+    openModal(`${qaModes('task')}
+      <input class="inp big mt" id="qtext" maxlength="160" value="${esc(String(carry || '').replace(/\s*\n\s*/g, ' ').trim().slice(0, 160))}" placeholder="${t('qaPh')}" autocomplete="off" enterkeyhint="done" aria-label="${t('title')}" aria-describedby="qhint" autofocus>
       <div class="chips mt-s" id="qchips" aria-live="polite"></div>
       <p class="tiny mt-s" id="qhint">${t('qaHint')}</p>
       <button type="button" class="detail-toggle" id="qmore" aria-expanded="false" aria-controls="qdetails">${t('details')} ▸</button>
@@ -286,6 +315,7 @@
       };
       $('#qsave', el).addEventListener('click', submit);
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+      bindQaModes(el, () => inp.value);
       refresh();
     }, { label: t('newTask') });
   }

@@ -15,13 +15,14 @@
   const isStandalone = () => IS_NATIVE || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   function viewMe() {
     const map = { wardrobe: viewWardrobe, calendar: viewCalendar, summary: viewSummary, journal: viewJournal, breathe: viewBreathe, journeys: viewJourneys,
-      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget };
+      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget, notes: viewNotes };
     if (ui.me && map[ui.me]) return map[ui.me]();
     const today = ymd(), month = today.slice(0, 7);
     const stickers = Array.from({ length: parseYmd(today).getDate() }, (_, i) => `${month}-${pad(i + 1)}`).filter((d) => stickerKind(d)).length;
     const j = S.journal[today];
     const info = journeyInfo();
     const tiles = [
+      ['notes', '📝', t('notes'), S.notes.length ? t('notesN', { n: S.notes.length }) : t('notesSub')],
       ['calendar', '📅', t('stickerCal'), t('stickersMonth', { n: stickers })],
       ['summary', '🎀', t('weeklySummary'), t('weeklySummarySub')],
       ['journal', '📔', t('journal'), j && j.mood != null ? t('todayMood', { m: MOODS[j.mood] }) : t('journalSub')],

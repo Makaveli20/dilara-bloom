@@ -73,6 +73,13 @@ window.BLOOM_I18N = {
     nextTopic: 'Sıradaki konu: {s}', topicDoneAria: '“{s}” konusu bitti', topicDoneToast: '“{s}” bitti ✓', topicsDone: '{n}/{m} konu', startStudy: '{s} çalışmaya başla',
     absLeftToast: '{c}: {n} devamsızlık hakkın kaldı', absOverToast: '{c}: devamsızlık sınırın doldu ⚠️',
 
+    notes: 'Notlarım', notesSub: 'Ders notları, fikirler, listeler', notesN: '{n} not', addNote: 'Not ekle', editNote: 'Notu düzenle',
+    noNotes: 'Henüz not yok. Ders notlarını, fikirlerini, listelerini buraya yaz 📝', noNotesFound: 'Bununla eşleşen not yok.',
+    searchNotes: 'Notlarda ara', notesAll: 'Tümü', untitledNote: 'Başlıksız not', pinned: 'Sabitlendi', pin: 'Sabitle',
+    noteTitlePh: 'Başlık', noteBodyPh: 'Notunu yaz…', noteCourse: 'Ders (isteğe bağlı)', delNoteQ: 'Bu not silinsin mi?', noteSaved: 'Not kaydedildi 📝',
+    doneBtn: 'Tamam', errNote: 'Önce notunu yaz.', qaTask: 'Görev', qaNote: 'Not', qaWhat: 'Ne eklemek istersin?',
+    qaNotePh: 'Aklındakini yaz… Birkaç satır yazarsan ilk satır başlık olur.',
+
     focus: 'Odak', short: 'Kısa mola', long: 'Uzun mola', start: 'Başla', pause: 'Duraklat', resume: 'Devam', reset: 'Sıfırla', stop: 'Durdur',
     todayStudy: 'Bugün {t} · {n} seans', fullscreen: 'Tam ekran odak', exitFs: 'Çık', roundOf: '4 seanstan {n} tanesi bitti', subject: 'Ne çalışıyorsun?',
     sound: 'Ortam sesi', amb_off: 'Sessiz', amb_rain: 'Yağmur', amb_ocean: 'Okyanus', amb_white: 'Beyaz gürültü',
@@ -253,6 +260,13 @@ window.BLOOM_I18N = {
     studyPlanToday: 'Today’s study plan', planToday: 'Study {t} today', planDid: '{t} done', planDoneToday: 'Done for today', planGoalMet: 'Goal hours reached',
     nextTopic: 'Next topic: {s}', topicDoneAria: '“{s}” is done', topicDoneToast: '“{s}” done ✓', topicsDone: '{n}/{m} topics', startStudy: 'Start studying {s}',
     absLeftToast: '{c}: {n} absences left', absOverToast: '{c}: you’ve reached the absence limit ⚠️',
+
+    notes: 'My notes', notesSub: 'Class notes, ideas, lists', notesN: '{n} notes', addNote: 'Add note', editNote: 'Edit note',
+    noNotes: 'No notes yet. Write your class notes, ideas and lists here 📝', noNotesFound: 'No notes match.',
+    searchNotes: 'Search notes', notesAll: 'All', untitledNote: 'Untitled note', pinned: 'Pinned', pin: 'Pin',
+    noteTitlePh: 'Title', noteBodyPh: 'Write your note…', noteCourse: 'Course (optional)', delNoteQ: 'Delete this note?', noteSaved: 'Note saved 📝',
+    doneBtn: 'Done', errNote: 'Write your note first.', qaTask: 'Task', qaNote: 'Note', qaWhat: 'What do you want to add?',
+    qaNotePh: 'Write what’s on your mind… With a few lines, the first one becomes the title.',
 
     focus: 'Focus', short: 'Short break', long: 'Long break', start: 'Start', pause: 'Pause', resume: 'Resume', reset: 'Reset', stop: 'Stop',
     todayStudy: 'Today {t} · {n} sessions', fullscreen: 'Full-screen focus', exitFs: 'Exit', roundOf: '{n} of 4 sessions done', subject: 'What are you studying?',

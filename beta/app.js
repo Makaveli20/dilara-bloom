@@ -57,7 +57,7 @@
       habits: [], tasks: [], recurring: [], goals: [], study: [], journal: {}, notified: {},
       timer: null, journey: null, journeysDone: [], challenges: [], challengesDone: [], chCheckins: 0, lettersRead: {},
       inbox: [], inboxSeen: {}, surprises: [],
-      courses: [], slots: [], att: {}, exams: [],
+      courses: [], slots: [], att: {}, exams: [], notes: [],
       coinsSpent: 0, owned: [], equip: { head: null, face: null, neck: null, room: 'pink' },
       badgesSeen: null, levelSeen: null, hints: {}, backup: { on: false, code: null, lastAt: null, err: null },
     };
@@ -75,7 +75,7 @@
     s.equip = { ...d.equip, ...(raw.equip || {}) };
     s.backup = { ...d.backup, ...(raw.backup || {}) };
     ['habits', 'tasks', 'recurring', 'goals', 'study', 'journeysDone', 'challenges', 'challengesDone', 'inbox', 'surprises',
-      'courses', 'slots', 'exams', 'owned'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
+      'courses', 'slots', 'exams', 'notes', 'owned'].forEach((k) => { if (!Array.isArray(s[k])) s[k] = []; });
     ['journal', 'notified', 'lettersRead', 'inboxSeen', 'att', 'hints'].forEach((k) => { if (!s[k] || typeof s[k] !== 'object' || Array.isArray(s[k])) s[k] = {}; });
     s.habits.forEach((h) => { if (!Array.isArray(h.days)) h.days = [0, 1, 2, 3, 4, 5, 6]; if (!h.log || typeof h.log !== 'object') h.log = {}; });
     s.tasks.forEach((x) => { if (!Array.isArray(x.sub)) x.sub = []; });
@@ -108,7 +108,7 @@
   const ui = {
     tab: 'today', date: ymd(), me: null, focusSub: null, schoolSeg: 'program', growthSeg: 'habits', progDay: null,
     classDay: 'today', openGoal: null, timerSubject: '', fs: false, onbStep: 0, onb: null, weekOffset: 0, calMonth: null,
-    shopSlot: 'head', breath: 'relax', showPastExams: false,
+    shopSlot: 'head', breath: 'relax', showPastExams: false, noteQ: '', noteCourse: '',
   };
 
   /* ---------- i18n ---------- */
@@ -1854,13 +1854,14 @@
   const isStandalone = () => IS_NATIVE || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   function viewMe() {
     const map = { wardrobe: viewWardrobe, calendar: viewCalendar, summary: viewSummary, journal: viewJournal, breathe: viewBreathe, journeys: viewJourneys,
-      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget };
+      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget, notes: viewNotes };
     if (ui.me && map[ui.me]) return map[ui.me]();
     const today = ymd(), month = today.slice(0, 7);
     const stickers = Array.from({ length: parseYmd(today).getDate() }, (_, i) => `${month}-${pad(i + 1)}`).filter((d) => stickerKind(d)).length;
     const j = S.journal[today];
     const info = journeyInfo();
     const tiles = [
+      ['notes', '📝', t('notes'), S.notes.length ? t('notesN', { n: S.notes.length }) : t('notesSub')],
       ['calendar', '📅', t('stickerCal'), t('stickersMonth', { n: stickers })],
       ['summary', '🎀', t('weeklySummary'), t('weeklySummarySub')],
       ['journal', '📔', t('journal'), j && j.mood != null ? t('todayMood', { m: MOODS[j.mood] }) : t('journalSub')],
@@ -2260,6 +2261,135 @@
       <section class="card"><div class="card-t">🍎 iPhone</div><p class="small mt-s">${t('installIos')}</p></section>
       <div class="center">${mascot(90, { cls: 'bob' })}</div>`;
   }
+
+  /* ---------- notes: her own notebook (class notes, ideas, lists) ---------- */
+  const NOTE_COLORS = ['', 'pink', 'lav', 'mint', 'sky', 'peach', 'lemon'];
+  // Without a title, the first line of the text stands in for it.
+  const noteTitle = (n) => (n.title || '').trim() || String(n.body || '').trim().split('\n')[0].slice(0, 60) || t('untitledNote');
+  function noteWhen(ts) {
+    const d = new Date(ts), day = ymd(d), n = daysBetween(ymd(), day);
+    if (n === 0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    return n === -1 ? t('yesterday') : fmtDate(day, { day: 'numeric', month: 'short' });
+  }
+  // A short first line followed by more text becomes the title.
+  function makeNote(text, course, extra) {
+    const lines = String(text || '').trim().split('\n');
+    const title = lines.length > 1 && lines[0].trim().length <= 60 ? lines.shift().trim() : '';
+    const now = Date.now();
+    const n = { id: uid(), title, body: lines.join('\n').trim().slice(0, 5000), color: '', pinned: false, course: course || '', created: now, updated: now, ...(extra || {}) };
+    S.notes.unshift(n);
+    return n;
+  }
+  function notesFiltered() {
+    const q = lc((ui.noteQ || '').trim());
+    return S.notes.filter((n) => (!ui.noteCourse || n.course === ui.noteCourse) && (!q || lc(`${n.title || ''}\n${n.body || ''}`).includes(q)))
+      .sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || b.updated - a.updated);
+  }
+  function noteCard(n) {
+    const c = n.course && courseById(n.course);
+    const rest = (n.title ? String(n.body || '') : String(n.body || '').trim().split('\n').slice(1).join('\n')).trim();
+    return `<button class="note-card ${n.color ? 'nc-' + n.color : ''}" data-act="opennote" data-id="${n.id}">
+      <span class="nt">${n.pinned ? `<span class="npin" aria-label="${t('pinned')}">📌</span> ` : ''}${esc(noteTitle(n))}</span>
+      ${rest ? `<span class="nb">${esc(rest)}</span>` : ''}
+      <span class="nf">${c ? `<span class="cdot sm" style="background:${esc(c.color)}" aria-hidden="true"></span>${esc(c.name)} · ` : ''}${esc(noteWhen(n.updated))}</span>
+    </button>`;
+  }
+  function notesListHtml() {
+    const list = notesFiltered();
+    if (!list.length) return `<div class="empty small-empty">${t('noNotesFound')}</div>`;
+    return `<div class="notegrid">${list.map(noteCard).join('')}</div>`;
+  }
+  function viewNotes() {
+    const head = subHead(t('notes') + ' 📝');
+    if (!S.notes.length) { ui.noteQ = ''; ui.noteCourse = ''; return head + emptyState('📝', t('noNotes'), 'newnote', t('addNote')); }
+    const courses = S.courses.filter((c) => S.notes.some((n) => n.course === c.id));
+    if (ui.noteCourse && !courses.some((c) => c.id === ui.noteCourse)) ui.noteCourse = '';
+    const searchable = S.notes.length >= 6;
+    if (!searchable) ui.noteQ = '';
+    const search = searchable ? `<input class="inp" id="nsearch" type="search" enterkeyhint="search" autocomplete="off" value="${esc(ui.noteQ || '')}" placeholder="🔍 ${t('searchNotes')}" aria-label="${t('searchNotes')}">` : '';
+    const chips = courses.length ? `<div class="chips ${searchable ? 'mt-s' : ''}" role="group" aria-label="${t('noteCourse')}">
+      <button type="button" class="chip ${ui.noteCourse ? '' : 'on'}" data-act="notecourse" data-id="" aria-pressed="${!ui.noteCourse}">${t('notesAll')}</button>
+      ${courses.map((c) => `<button type="button" class="chip ${ui.noteCourse === c.id ? 'on' : ''}" data-act="notecourse" data-id="${c.id}" aria-pressed="${ui.noteCourse === c.id}"><span class="cdot sm" style="background:${esc(c.color)}" aria-hidden="true"></span>${esc(c.name)}</button>`).join('')}</div>` : '';
+    return `${head}${search}${chips}<div id="notelist" class="${search || chips ? 'mt' : ''}">${notesListHtml()}</div>
+      <button class="fab" data-act="newnote" aria-label="${t('addNote')}">＋</button>`;
+  }
+  function courseChips(id, selected) {
+    return S.courses.length ? `<div class="chips" id="${id}" role="group" aria-label="${t('noteCourse')}">${S.courses.map((c) => `<button type="button" class="chip ${selected === c.id ? 'on' : ''}" data-id="${c.id}" aria-pressed="${selected === c.id}"><span class="cdot sm" style="background:${esc(c.color)}" aria-hidden="true"></span>${esc(c.name)}</button>`).join('')}</div>` : '';
+  }
+  // Tapping a selected course chip again unlinks it. Returns the chosen course id through onPick.
+  function bindCourseChips(box, onPick) {
+    if (!box) return;
+    box.addEventListener('click', (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      const on = !b.classList.contains('on');
+      $$('button', box).forEach((x) => { const sel = x === b && on; x.classList.toggle('on', sel); x.setAttribute('aria-pressed', sel); });
+      onPick(on ? b.dataset.id : '');
+    });
+  }
+
+  /* the editor: everything saves as she types, so closing the sheet never loses a word */
+  function noteForm(note) {
+    const isNew = !note;
+    const now = Date.now();
+    const n = note || { id: uid(), title: '', body: '', color: '', pinned: false, course: ui.noteCourse || '', created: now, updated: now };
+    let added = !isNew, discard = false, timer = null;
+    openModal(`
+      <input class="inp note-title" id="ntitle" maxlength="80" value="${esc(n.title)}" placeholder="${t('noteTitlePh')}" aria-label="${t('noteTitlePh')}" autocomplete="off">
+      <textarea class="inp note-body mt-s" id="nbody" maxlength="5000" placeholder="${t('noteBodyPh')}" aria-label="${t('noteBodyPh')}" ${isNew ? 'autofocus' : ''}>${esc(n.body)}</textarea>
+      <div class="note-tools mt-s">
+        <div class="ncolors" role="radiogroup" aria-label="${t('color')}">${NOTE_COLORS.map((c, i) => `<button type="button" class="ncolor ${c ? 'nc-' + c : 'nc-none'} ${n.color === c ? 'on' : ''}" data-c="${c}" role="radio" aria-checked="${n.color === c}" aria-label="${t('colorN', { n: i + 1 })}"></button>`).join('')}</div>
+        <button type="button" class="chip ${n.pinned ? 'on' : ''}" id="npin" aria-pressed="${!!n.pinned}">📌 ${t('pin')}</button>
+      </div>
+      ${S.courses.length ? `<label class="f">${t('noteCourse')}</label>${courseChips('ncourse', n.course)}` : ''}
+      <div class="tiny mt-s" id="nsaved" aria-live="polite"></div>
+      <div class="actions">
+        ${isNew ? `<button class="btn soft" id="ncancel">${t('cancel')}</button>` : `<button class="btn danger" id="ndel">${t('del')}</button>`}
+        <button class="btn" data-act="close">${t('doneBtn')}</button>
+      </div>`, (el) => {
+      const title = $('#ntitle', el), body = $('#nbody', el), saved = $('#nsaved', el);
+      const commit = () => {
+        n.title = title.value.trim(); n.body = body.value; n.updated = Date.now();
+        if (!added && (n.title || n.body.trim())) { S.notes.unshift(n); added = true; }
+        if (!added) return;
+        clearTimeout(timer);
+        timer = setTimeout(() => { save(); saved.textContent = t('saved'); }, 400);
+      };
+      title.addEventListener('input', commit);
+      body.addEventListener('input', commit);
+      $('.ncolors', el).addEventListener('click', (ev) => {
+        const b = ev.target.closest('button'); if (!b) return;
+        n.color = b.dataset.c;
+        $$('.ncolor', el).forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+        commit();
+      });
+      $('#npin', el).addEventListener('click', (ev) => {
+        n.pinned = !n.pinned;
+        ev.currentTarget.classList.toggle('on', n.pinned); ev.currentTarget.setAttribute('aria-pressed', n.pinned);
+        commit();
+      });
+      bindCourseChips($('#ncourse', el), (id) => { n.course = id; commit(); });
+      if (isNew) $('#ncancel', el).addEventListener('click', () => { discard = true; closeModal(); });
+      else $('#ndel', el).addEventListener('click', () => {
+        const idx = S.notes.indexOf(n);
+        confirmSheet(t('delNoteQ'), noteTitle(n), t('del'), () => {
+          S.notes = S.notes.filter((x) => x !== n);
+          save(); render();
+          toast(t('deleted'), { label: t('undo'), fn: () => { S.notes.splice(Math.max(0, idx), 0, n); save(); render(); } });
+        });
+      });
+      return () => {
+        clearTimeout(timer);
+        if (added && (discard || (!n.title && !String(n.body).trim()))) S.notes = S.notes.filter((x) => x !== n);
+        if (added) save();
+        renderAfterModal = true;
+      };
+    }, { label: isNew ? t('addNote') : t('editNote') });
+  }
+  function openNote(id) {
+    const n = S.notes.find((x) => x.id === id);
+    if (!n) return;
+    if (ui.tab !== 'me' || ui.me !== 'notes') { go('me', 'notes'); afterNav(() => noteForm(n)); } else noteForm(n);
+  }
   /* ---------- quick add: "yarın 16:30 kütüphane", "her pazartesi spor", "cuma 14.00 sınav !" ---------- */
   const NB = '(?<![\\p{L}\\p{N}])', NA = '(?![\\p{L}\\p{N}])';
   const SUF = "(?:['’]?(?:ya|ye|na|ne|a|e|da|de|ta|te|dan|den|tan|ten|ki)(?: kadar)?)?";
@@ -2505,12 +2635,41 @@
     S.tasks.push({ id: uid(), title, date: v.date, time: v.time, priority: v.priority, remind: v.remind, done: false, sub: v.sub || [] });
     return v.date;
   }
-  function quickAdd() {
+  // The + sheet: a task (the default) or a note, picked with the tabs on top. Text she typed moves along when she switches.
+  function qaModes(mode) {
+    const modes = [['task', '✏️ ' + t('qaTask')], ['note', '📝 ' + t('qaNote')]];
+    return `<div class="seg qa-seg" role="tablist" aria-label="${t('qaWhat')}">${modes.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === mode}" class="${k === mode ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`;
+  }
+  function bindQaModes(el, text) {
+    $('.qa-seg', el).addEventListener('click', (ev) => {
+      const b = ev.target.closest('button');
+      if (b && !b.classList.contains('on')) quickAdd(b.dataset.m, text());
+    });
+  }
+  function quickNote(carry) {
+    let course = '';
+    openModal(`${qaModes('note')}
+      <textarea class="inp mt" id="qnote" rows="5" maxlength="5000" placeholder="${t('qaNotePh')}" aria-label="${t('qaNote')}" autofocus>${esc(carry || '')}</textarea>
+      ${S.courses.length ? `<label class="f">${t('noteCourse')}</label>${courseChips('qncourse', '')}` : ''}
+      <div class="err" id="qnerr" role="alert"></div>
+      <div class="actions"><button class="btn soft" data-act="close">${t('cancel')}</button><button class="btn" id="qnsave">${t('save')}</button></div>`, (el) => {
+      const box = $('#qnote', el);
+      bindQaModes(el, () => box.value);
+      bindCourseChips($('#qncourse', el), (id) => { course = id; });
+      $('#qnsave', el).addEventListener('click', () => {
+        if (!box.value.trim()) { $('#qnerr', el).textContent = t('errNote'); box.focus(); return; }
+        const n = makeNote(box.value, course);
+        save(); closeModal(); sfx.pop(); render();
+        toast(t('noteSaved'), { label: t('open'), fn: () => openNote(n.id) });
+      });
+    }, { label: t('qaNote') });
+  }
+  function quickAdd(mode, carry) {
+    if (mode === 'note') return quickNote(carry);
     const base = ui.date;
     const ignore = new Set();
-    openModal(`
-      <h3>${t('newTask')} ✏️</h3>
-      <input class="inp big" id="qtext" maxlength="160" placeholder="${t('qaPh')}" autocomplete="off" enterkeyhint="done" aria-label="${t('title')}" aria-describedby="qhint" autofocus>
+    openModal(`${qaModes('task')}
+      <input class="inp big mt" id="qtext" maxlength="160" value="${esc(String(carry || '').replace(/\s*\n\s*/g, ' ').trim().slice(0, 160))}" placeholder="${t('qaPh')}" autocomplete="off" enterkeyhint="done" aria-label="${t('title')}" aria-describedby="qhint" autofocus>
       <div class="chips mt-s" id="qchips" aria-live="polite"></div>
       <p class="tiny mt-s" id="qhint">${t('qaHint')}</p>
       <button type="button" class="detail-toggle" id="qmore" aria-expanded="false" aria-controls="qdetails">${t('details')} ▸</button>
@@ -2548,6 +2707,7 @@
       };
       $('#qsave', el).addEventListener('click', submit);
       inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+      bindQaModes(el, () => inp.value);
       refresh();
     }, { label: t('newTask') });
   }
@@ -3358,10 +3518,22 @@
     C('Edebiyat', COURSE_COLORS[1], 'A12', '', [[2, '13:00', '14:30'], [5, '09:00', '10:30']], 0, 0);
     C('İngilizce', COURSE_COLORS[3], 'Online', '', [[3, '14:00', '15:00']], 0, 60);
     const [mat, fiz, kim] = S.courses;
-    S.exams.push({ id: uid(), subject: mat.name, kind: 'midterm', date: d(3), time: '10:00', place: 'B204', note: 'Türev ve integral', remind: true, grade: '' });
-    S.exams.push({ id: uid(), subject: fiz.name, kind: 'quiz', date: d(9), time: '11:00', place: 'Lab 2', note: '', remind: true, grade: '' });
-    S.exams.push({ id: uid(), subject: kim.name, kind: 'final', date: d(24), time: '', place: '', note: '', remind: true, grade: '' });
-    S.exams.push({ id: uid(), subject: 'Edebiyat', kind: 'quiz', date: d(-6), time: '09:00', place: 'A12', note: '', remind: true, grade: '92' });
+    const X = (subject, kind, date, extra) => S.exams.push({ id: uid(), subject, kind, date, time: '', place: '', note: '', remind: true, grade: '', weight: 0, topics: [], ...extra });
+    X(mat.name, 'midterm', d(3), { time: '10:00', place: 'B204', note: 'Türev ve integral', weight: 40, studyGoal: 360, planFrom: d(-5),
+      topics: [{ id: uid(), t: 'Türev', done: true }, { id: uid(), t: 'İntegral', done: false }, { id: uid(), t: 'Limit', done: false }] });
+    X(mat.name, 'final', d(38), { weight: 60 });
+    X(fiz.name, 'hw', d(1), { time: '23:59', note: 'Lab raporu' });
+    X(fiz.name, 'midterm', d(-20), { grade: '58', weight: 40 });
+    X(fiz.name, 'final', d(31), { weight: 60 });
+    X(fiz.name, 'quiz', d(9), { time: '11:00', place: 'Lab 2' });
+    X('İngilizce', 'pres', d(6));
+    X(kim.name, 'midterm', d(-18), { grade: '74', weight: 40 });
+    X(kim.name, 'final', d(24), { weight: 60 });
+    X('Edebiyat', 'quiz', d(-6), { time: '09:00', place: 'A12', grade: '92' });
+    const N = (title, body, extra) => S.notes.push({ id: uid(), title, body, color: '', pinned: false, course: '', created: Date.now(), updated: Date.now(), ...extra });
+    N('Kitap listesi', 'Küçük Prens\nSimyacı\nKürk Mantolu Madonna', { color: 'lav', pinned: true, course: S.courses[3].id });
+    N('Fizik formülleri', 'F = m·a\nv = x / t\nE = m·c²', { course: fiz.id, updated: Date.now() - 86400000 });
+    N('Doğum günü fikirleri', 'kolye? fotoğraf albümü?', { color: 'pink', updated: Date.now() - 3 * 86400000 });
     for (let i = 1; i <= 10; i++) { const dd = d(-i); classesOn(dd).forEach((c) => { S.att[attKey(dd, c.id)] = i === 4 && c.c.name === 'Fizik' ? 'n' : 'y'; }); }
     const H = (name, emoji, routine, extra) => { const h = { id: uid(), name, emoji, routine, days: [0, 1, 2, 3, 4, 5, 6], log: {}, created: d(-14), minutes: 0, target: 1, ...extra }; S.habits.push(h); return h; };
     const water = H('Su iç', '💧', 'any', { target: 8, unit: 'bardak' });
@@ -3561,6 +3733,9 @@
     newexam: () => examForm(null),
     editexam: ({ id }) => { const e = S.exams.find((x) => x.id === id); if (e) examForm(e); },
     togglepast: () => { ui.showPastExams = !ui.showPastExams; render(); },
+    newnote: () => noteForm(null),
+    opennote: ({ id }) => openNote(id),
+    notecourse: ({ id }) => { ui.noteCourse = id || ''; render(); },
     examdone: ({ id }) => {
       const e = S.exams.find((x) => x.id === id);
       if (!e) return;
@@ -3821,6 +3996,10 @@
       S.settings.name = e.target.value.trim() || 'Dilara'; save();
     } else if (id === 'tsubject') {
       ui.timerSubject = e.target.value.trim();
+    } else if (id === 'nsearch') {
+      ui.noteQ = e.target.value;
+      const box = $('#notelist');
+      if (box) box.innerHTML = notesListHtml();
     }
   });
   document.addEventListener('change', (e) => {

@@ -164,6 +164,9 @@
     newexam: () => examForm(null),
     editexam: ({ id }) => { const e = S.exams.find((x) => x.id === id); if (e) examForm(e); },
     togglepast: () => { ui.showPastExams = !ui.showPastExams; render(); },
+    newnote: () => noteForm(null),
+    opennote: ({ id }) => openNote(id),
+    notecourse: ({ id }) => { ui.noteCourse = id || ''; render(); },
     examdone: ({ id }) => {
       const e = S.exams.find((x) => x.id === id);
       if (!e) return;
@@ -424,6 +427,10 @@
       S.settings.name = e.target.value.trim() || 'Dilara'; save();
     } else if (id === 'tsubject') {
       ui.timerSubject = e.target.value.trim();
+    } else if (id === 'nsearch') {
+      ui.noteQ = e.target.value;
+      const box = $('#notelist');
+      if (box) box.innerHTML = notesListHtml();
     }
   });
   document.addEventListener('change', (e) => {
