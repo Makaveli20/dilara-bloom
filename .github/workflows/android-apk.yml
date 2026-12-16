@@ -1,7 +1,8 @@
 # Builds the Android app (Bloom.apk) from the v2 beta and publishes it as a GitHub release.
 # The newest APK is always at: https://github.com/Makaveli20/dilara-bloom/releases/latest/download/Bloom.apk
-# Signing: android-app/keystore/bloom-release.p12.enc is decrypted with the BLOOM_KEY_PASSWORD secret.
-# Without that secret the run only checks that the app builds and publishes nothing.
+# Signing: the BLOOM_KEY_PASSWORD repository secret (a password the owner picks; nobody else ever sees it).
+# The first signed run creates the app's signing key, encrypts it with that password and commits it as
+# android-app/keystore/bloom-release.p12.enc; later runs decrypt it. Without the secret a run only checks the build.
 name: Android APK
 
 on:
@@ -61,7 +62,23 @@ jobs:
             echo "::warning title=No signing key::Add the BLOOM_KEY_PASSWORD secret (Settings > Secrets and variables > Actions), then run this workflow again. This run only checks that the app builds."
             exit 0
           fi
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in keystore/bloom-release.p12.enc -out "$RUNNER_TEMP/bloom.p12" -pass env:BLOOM_KEY_PASSWORD
+          key=keystore/bloom-release.p12.enc
+          if [ ! -f "$key" ]; then
+            # First signed build: make the app's signing key and keep it in the repo, encrypted with the secret.
+            mkdir -p keystore
+            keytool -genkeypair -storetype PKCS12 -keystore "$RUNNER_TEMP/bloom.p12" -alias bloom -keyalg RSA -keysize 4096 \
+              -validity 10000 -dname "CN=Bloom, O=Bloom" -storepass:env BLOOM_KEY_PASSWORD -keypass:env BLOOM_KEY_PASSWORD
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/bloom.p12" -out "$key" -pass env:BLOOM_KEY_PASSWORD
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$key"
+            git commit -m "Add the APK signing key (encrypted with the BLOOM_KEY_PASSWORD secret)"
+            git pull --rebase --quiet origin main
+            git push origin HEAD:main
+          else
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$key" -out "$RUNNER_TEMP/bloom.p12" -pass env:BLOOM_KEY_PASSWORD \
+              || { echo "::error title=Wrong password::BLOOM_KEY_PASSWORD doesn't open $key. Put back the password used for the first signed build."; exit 1; }
+          fi
           echo "BLOOM_KEYSTORE=$RUNNER_TEMP/bloom.p12" >> "$GITHUB_ENV"
 
       - name: Build the APK
@@ -78,7 +95,8 @@ jobs:
         if: failure()
         run: |
           if [ -f "$RUNNER_TEMP/gradle.log" ]; then
-            grep -E "error:|^e: |What went wrong|Could not|FAILURE|> " "$RUNNER_TEMP/gradle.log" | head -40 | while IFS= read -r line; do echo "::error::$line"; done
+            { grep -E "error:|^e: |Error:" "$RUNNER_TEMP/gradle.log" | head -8; grep -A4 "What went wrong" "$RUNNER_TEMP/gradle.log" | head -8; } \
+              | while IFS= read -r line; do echo "::error::$line"; done
           fi
 
       - name: Check the APK

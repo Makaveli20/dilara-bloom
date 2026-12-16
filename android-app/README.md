@@ -39,6 +39,7 @@ cd android && ./gradlew assembleRelease
 
 ## Signing
 
-`keystore/bloom-release.p12.enc` is the release key, encrypted with AES-256 (openssl, PBKDF2).
-Its password is the `BLOOM_KEY_PASSWORD` repository secret; the workflow decrypts the key only on the
-build machine. Keep a copy of that password: Android only installs an update that is signed with the same key.
+The release key lives in the repo only encrypted: `keystore/bloom-release.p12.enc` (AES-256, openssl with PBKDF2).
+Its password is the `BLOOM_KEY_PASSWORD` repository secret, which the owner picks and types only into GitHub.
+The first signed build creates the key and commits the encrypted file; later builds decrypt it on the build machine.
+Keep a copy of that password: Android only installs an update that is signed with the same key.

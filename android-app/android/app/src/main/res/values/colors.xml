@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- App background (matches --bg in the web app) -->
+    <!-- App background (the same colour as the web app) -->
     <color name="bloom_bg">#FFF8FB</color>
     <color name="colorPrimary">#BD4677</color>
     <color name="colorPrimaryDark">#BD4677</color>
