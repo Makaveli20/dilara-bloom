@@ -6,7 +6,7 @@
       onboarded: false,
       settings: {
         lang: 'tr', name: 'Dilara', pet: 'bunny', petName: 'Pamuk', focus: 25, short: 5, long: 15, ambient: 'off',
-        theme: 'auto', sfx: true, haptics: true, classRemind: false, wake: '08:00', sleep: '23:30', passMark: 50,
+        theme: 'auto', sfx: true, haptics: true, classRemind: false, morning: true, wake: '08:00', sleep: '23:30', passMark: 50,
       },
       routines: { morning: { time: '08:30', remind: true }, afternoon: { time: '14:00', remind: false }, evening: { time: '22:30', remind: true } },
       habits: [], tasks: [], recurring: [], goals: [], study: [], journal: {}, notified: {},

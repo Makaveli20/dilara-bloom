@@ -64,18 +64,20 @@
       const day = addDays(today, i);
       tasksOn(day).forEach((x) => {
         if (x.done || !x.remind || !isHm(x.time)) return;
-        out.push({ key: `t-${x.id}-${day}`, at: at(day, x.time), title: t('reminderTask'), body: `${x.time} · ${x.title}`, tab: 'today' });
+        out.push({ key: `t-${x.id}-${day}`, at: at(day, x.time), title: t('reminderTask'), body: `${x.time} · ${x.title}`, tab: 'today', type: 'task' });
       });
       ROUTINES.forEach((r) => {
         const R = S.routines[r];
         if (!R.remind || !isHm(R.time)) return;
         const left = routineHabits(r, day).filter((h) => !h.log[day]);
-        if (left.length) out.push({ key: `r-${r}-${day}`, at: at(day, R.time), title: `${ROUTINE_EMOJI[r]} ${t('routineTime', { r: t(r) })}`, body: left.map((h) => `${h.emoji} ${h.name}`).join(' · '), tab: 'today' });
+        if (left.length) out.push({ key: `r-${r}-${day}`, at: at(day, R.time), title: `${ROUTINE_EMOJI[r]} ${t('routineTime', { r: t(r) })}`, body: left.map((h) => `${h.emoji} ${h.name}`).join(' · '), tab: 'today', type: 'later' });
       });
       if (S.settings.classRemind) classesOn(day).forEach((c) => {
         if (!c.c || !isHm(c.start)) return;
         out.push({ key: `c-${c.id}-${day}`, at: at(day, c.start) - 10 * 60000, title: t('classSoon', { c: c.c.name, n: 10 }), body: [c.start, c.c.room].filter(Boolean).join(' · '), tab: 'school' });
       });
+      const ms = S.settings.morning !== false && morningSummary(day);
+      if (ms) out.push({ key: `m-${day}`, at: at(day, isHm(S.settings.wake) ? S.settings.wake : '08:00'), title: ms[0], body: ms[1], tab: 'today' });
     }
     S.exams.forEach((e) => {
       if (!e.remind || !isYmd(e.date) || handedIn(e)) return;
@@ -101,8 +103,62 @@
     NQ.plan = setTimeout(() => {
       if (notifPerm() === 'granted') NATIVE.sync(nativeReminders());
       NATIVE.widget(widgetPayload());
+      // a reminder snoozed from its notification doesn't come back once the task is done or deleted here
+      NATIVE.snoozes().then((list) => {
+        const stale = list.filter((x) => !reminderOpen(x.key)).map((x) => x.id);
+        if (stale.length) NATIVE.dropSnoozes(stale);
+      });
     }, now ? 0 : 1200);
   }
+  // The morning notification for a day: [title, body], or null when the day has nothing worth a message.
+  function morningSummary(day) {
+    const rel = (d) => { const n = daysBetween(day, d); return n === 0 ? t('today') : n === 1 ? t('tomorrow') : wdLong(dow(d)); };
+    const parts = [];
+    const open = tasksOn(day).filter((x) => !x.done).length;
+    if (open) parts.push(t('mTasks', { n: open }));
+    const cls = classesOn(day).filter((c) => c.c && isHm(c.start));
+    if (cls.length) parts.push(t(cls.length > 1 ? 'mClassesN' : 'mClass1', { n: cls.length, f: `${cls[0].start} ${cls[0].c.name}` }));
+    const ex = S.exams.filter((e) => isYmd(e.date) && !handedIn(e) && daysBetween(day, e.date) >= 0 && daysBetween(day, e.date) <= 6)
+      .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
+    if (ex) parts.push(`${isHandIn(ex) ? '📌' : '📅'} ${rel(ex.date)}: ${examTitle(ex)}`);
+    const sp = (S.specials || []).map((x) => ({ x, d: specialNext(x, day) })).filter((o) => o.d && daysBetween(day, o.d) <= 3).sort((a, b) => (a.d < b.d ? -1 : 1))[0];
+    if (sp) parts.push(`🎉 ${rel(sp.d)}: ${sp.x.title}`);
+    if (!parts.length) return null;
+    return [t('morningTitle'), parts.join(' · ')];
+  }
+  // Is the thing a reminder was about still open? (t-<task id>-<day>, r-<routine>-<day>; anything else: yes)
+  function reminderOpen(key) {
+    let m = /^t-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(key || '');
+    if (m) { const f = findTask(m[1]); return !!f && (f.rec ? !f.rec.done[f.date] : !f.task.done); }
+    m = /^r-(\w+)-(\d{4}-\d{2}-\d{2})$/.exec(key || '');
+    if (m && ROUTINES.includes(m[1])) return routineHabits(m[1], m[2]).some((h) => !h.log[m[2]]);
+    return true;
+  }
+  // "Done" pressed on a task's reminder: tick it (never un-tick). True when something changed.
+  function doneFromReminder(key) {
+    const m = /^t-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(key || '');
+    const f = m && findTask(m[1]);
+    if (!f) return false;
+    if (f.rec) { if (f.rec.done[f.date]) return false; f.rec.done[f.date] = true; return true; }
+    const x = f.task;
+    if (x.done) return false;
+    x.done = true;
+    x.doneAt = Date.now();
+    (x.sub || []).forEach((st) => { st.done = true; });
+    return true;
+  }
+  // Buttons pressed on reminders while Bloom was closed are applied when it opens.
+  async function applyNativeActions() {
+    if (!IS_NATIVE || !S.onboarded) return;
+    const list = await NATIVE.takeActions();
+    const n = list.filter((a) => a && a.a === 'done' && doneFromReminder(a.key)).length;
+    if (!n) return;
+    save();
+    if (!modalOpen) render();
+    checkRewards();
+    toast(t('doneFromNotif', { n }));
+  }
+  const nativeNames = () => ({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer'), done: t('actDone'), snooze: t('actSnooze') });
   // What the home screen widget shows: a week of days, so it stays right after midnight without opening the app.
   function widgetPayload() {
     const today = ymd(), days = {};
@@ -113,7 +169,7 @@
         l: date.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }),
         w: date.toLocaleDateString(locale(), { weekday: 'long' }),
         c: classesOn(d).filter((c) => c.c && isHm(c.start)).map((c) => [c.start, isHm(c.end) ? c.end : minToHm(hmToMin(c.start) + 40), c.c.name, c.c.room || '']),
-        t: [list.length - open.length, list.length, open.slice(0, 4).map((x) => x.title)],
+        t: [list.length - open.length, list.length, open.slice(0, 12).map((x) => x.title), open.slice(0, 12).map((x) => x.id)],
       };
     }
     const exams = S.exams.filter((e) => isYmd(e.date) && e.date >= today && !handedIn(e)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
@@ -121,7 +177,7 @@
     return {
       v: 1, pet: PET_EMOJI[S.settings.pet] || '🐰', streak: currentBestStreak(), days, exams,
       s: { today: t('today'), now: t('wNow'), next: t('wNext'), tomorrow: t('tomorrow'), exam: t('wExam'), due: t('wDue'), examToday: t('wExamToday'),
-        examTomorrow: t('wExamTomorrow'), inDays: t('wInDays', { n: '{n}' }), tasks: t('wTasks'), noTasks: t('wNoTasks'), allDone: t('wAllDone') },
+        examTomorrow: t('wExamTomorrow'), inDays: t('wInDays', { n: '{n}' }), tasks: t('wTasks'), noTasks: t('wNoTasks'), allDone: t('wAllDone'), nextTask: t('wNextTask') },
     };
   }
   async function refreshNativeState() {
@@ -134,7 +190,9 @@
   // A tap on a reminder or on the widget opens the right place.
   function nativeAction(a) {
     if (!S.onboarded || !a) return;
+    if (a.button === 'bg-done') { if (doneFromReminder(a.key)) { save(); render(); checkRewards(); } return; }
     if (a.action === 'newtask') { go('today'); afterNav(() => quickAdd('task')); return; }
+    if (a.action === 'share') { go('today'); afterNav(() => quickAdd(null, a.text)); return; }
     const tab = a.tab || a.action;
     go(['school', 'focus', 'growth', 'me'].includes(tab) ? tab : 'today');
   }

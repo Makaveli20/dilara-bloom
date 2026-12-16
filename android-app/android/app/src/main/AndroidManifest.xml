@@ -23,6 +23,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- "Share" from another app (a message, a link, some text) opens the + sheet with that text -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
         </activity>
 
         <!-- Home screen widget -->
@@ -36,6 +43,24 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/bloom_widget_info" />
         </receiver>
+
+        <!-- Small one-line widget -->
+        <receiver
+            android:name=".BloomMiniWidget"
+            android:exported="false"
+            android:label="@string/widget_mini_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/bloom_mini_info" />
+        </receiver>
+
+        <!-- "Done" and "In 10 min" on reminders, handled without opening the app -->
+        <receiver
+            android:name=".BloomActionReceiver"
+            android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

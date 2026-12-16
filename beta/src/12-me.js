@@ -359,6 +359,7 @@
         ${IS_NATIVE && nperm === 'granted' && nativeState.exact === 'denied' ? `<p class="tiny mt-s">${t('exactOff')}</p><div class="row wrap"><button class="btn soft sm" data-act="exactsettings">${t('exactOn')}</button></div>` : ''}
         ${IS_NATIVE && nperm === 'granted' && !nativeState.battery ? `<p class="tiny mt-s">${t('batteryOff')}</p><div class="row wrap"><button class="btn soft sm" data-act="battery">${t('batteryBtn')}</button></div>` : ''}
         ${swRow('classremind', st.classRemind, t('classRemind'), t('classRemindDesc'))}
+        ${IS_NATIVE ? swRow('morningsum', st.morning !== false, t('morningSum'), t('morningSumDesc', { t: isHm(st.wake) ? st.wake : '08:00' })) : ''}
         <button class="btn soft block mt-s" data-act="routinesettings">⏰ ${t('routineSettings')}</button>
         <p class="tiny mt">${t(IS_NATIVE ? 'notifHintApp' : 'notifHint')}</p></section>
       <section class="card"><div class="card-t">⏳ ${t('timerLen')}</div>

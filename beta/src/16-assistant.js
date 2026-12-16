@@ -66,9 +66,9 @@
     if (sp.length) { L.push('Special days:'); sp.forEach(({ x, d }) => L.push(`- ${day(d)} ${x.title}${x.yearly ? ' (every year)' : ''}`)); }
     return L.join('\n').slice(0, 11500);
   }
-  // The next date a special day falls on (yearly ones roll over to next year).
-  function specialNext(x) {
-    const today = ymd();
+  // The next date a special day falls on, from today (or from the given day); yearly ones roll over to next year.
+  function specialNext(x, from) {
+    const today = from || ymd();
     if (!isYmd(x.date)) return null;
     if (!x.yearly) return x.date >= today ? x.date : null;
     const md = x.date.slice(5), y = Number(today.slice(0, 4));

@@ -51,7 +51,7 @@
       onboarded: false,
       settings: {
         lang: 'tr', name: 'Dilara', pet: 'bunny', petName: 'Pamuk', focus: 25, short: 5, long: 15, ambient: 'off',
-        theme: 'auto', sfx: true, haptics: true, classRemind: false, wake: '08:00', sleep: '23:30', passMark: 50,
+        theme: 'auto', sfx: true, haptics: true, classRemind: false, morning: true, wake: '08:00', sleep: '23:30', passMark: 50,
       },
       routines: { morning: { time: '08:30', remind: true }, afternoon: { time: '14:00', remind: false }, evening: { time: '22:30', remind: true } },
       habits: [], tasks: [], recurring: [], goals: [], study: [], journal: {}, notified: {},
@@ -2200,6 +2200,7 @@
         ${IS_NATIVE && nperm === 'granted' && nativeState.exact === 'denied' ? `<p class="tiny mt-s">${t('exactOff')}</p><div class="row wrap"><button class="btn soft sm" data-act="exactsettings">${t('exactOn')}</button></div>` : ''}
         ${IS_NATIVE && nperm === 'granted' && !nativeState.battery ? `<p class="tiny mt-s">${t('batteryOff')}</p><div class="row wrap"><button class="btn soft sm" data-act="battery">${t('batteryBtn')}</button></div>` : ''}
         ${swRow('classremind', st.classRemind, t('classRemind'), t('classRemindDesc'))}
+        ${IS_NATIVE ? swRow('morningsum', st.morning !== false, t('morningSum'), t('morningSumDesc', { t: isHm(st.wake) ? st.wake : '08:00' })) : ''}
         <button class="btn soft block mt-s" data-act="routinesettings">⏰ ${t('routineSettings')}</button>
         <p class="tiny mt">${t(IS_NATIVE ? 'notifHintApp' : 'notifHint')}</p></section>
       <section class="card"><div class="card-t">⏳ ${t('timerLen')}</div>
@@ -3185,18 +3186,20 @@
       const day = addDays(today, i);
       tasksOn(day).forEach((x) => {
         if (x.done || !x.remind || !isHm(x.time)) return;
-        out.push({ key: `t-${x.id}-${day}`, at: at(day, x.time), title: t('reminderTask'), body: `${x.time} · ${x.title}`, tab: 'today' });
+        out.push({ key: `t-${x.id}-${day}`, at: at(day, x.time), title: t('reminderTask'), body: `${x.time} · ${x.title}`, tab: 'today', type: 'task' });
       });
       ROUTINES.forEach((r) => {
         const R = S.routines[r];
         if (!R.remind || !isHm(R.time)) return;
         const left = routineHabits(r, day).filter((h) => !h.log[day]);
-        if (left.length) out.push({ key: `r-${r}-${day}`, at: at(day, R.time), title: `${ROUTINE_EMOJI[r]} ${t('routineTime', { r: t(r) })}`, body: left.map((h) => `${h.emoji} ${h.name}`).join(' · '), tab: 'today' });
+        if (left.length) out.push({ key: `r-${r}-${day}`, at: at(day, R.time), title: `${ROUTINE_EMOJI[r]} ${t('routineTime', { r: t(r) })}`, body: left.map((h) => `${h.emoji} ${h.name}`).join(' · '), tab: 'today', type: 'later' });
       });
       if (S.settings.classRemind) classesOn(day).forEach((c) => {
         if (!c.c || !isHm(c.start)) return;
         out.push({ key: `c-${c.id}-${day}`, at: at(day, c.start) - 10 * 60000, title: t('classSoon', { c: c.c.name, n: 10 }), body: [c.start, c.c.room].filter(Boolean).join(' · '), tab: 'school' });
       });
+      const ms = S.settings.morning !== false && morningSummary(day);
+      if (ms) out.push({ key: `m-${day}`, at: at(day, isHm(S.settings.wake) ? S.settings.wake : '08:00'), title: ms[0], body: ms[1], tab: 'today' });
     }
     S.exams.forEach((e) => {
       if (!e.remind || !isYmd(e.date) || handedIn(e)) return;
@@ -3222,8 +3225,62 @@
     NQ.plan = setTimeout(() => {
       if (notifPerm() === 'granted') NATIVE.sync(nativeReminders());
       NATIVE.widget(widgetPayload());
+      // a reminder snoozed from its notification doesn't come back once the task is done or deleted here
+      NATIVE.snoozes().then((list) => {
+        const stale = list.filter((x) => !reminderOpen(x.key)).map((x) => x.id);
+        if (stale.length) NATIVE.dropSnoozes(stale);
+      });
     }, now ? 0 : 1200);
   }
+  // The morning notification for a day: [title, body], or null when the day has nothing worth a message.
+  function morningSummary(day) {
+    const rel = (d) => { const n = daysBetween(day, d); return n === 0 ? t('today') : n === 1 ? t('tomorrow') : wdLong(dow(d)); };
+    const parts = [];
+    const open = tasksOn(day).filter((x) => !x.done).length;
+    if (open) parts.push(t('mTasks', { n: open }));
+    const cls = classesOn(day).filter((c) => c.c && isHm(c.start));
+    if (cls.length) parts.push(t(cls.length > 1 ? 'mClassesN' : 'mClass1', { n: cls.length, f: `${cls[0].start} ${cls[0].c.name}` }));
+    const ex = S.exams.filter((e) => isYmd(e.date) && !handedIn(e) && daysBetween(day, e.date) >= 0 && daysBetween(day, e.date) <= 6)
+      .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0];
+    if (ex) parts.push(`${isHandIn(ex) ? '📌' : '📅'} ${rel(ex.date)}: ${examTitle(ex)}`);
+    const sp = (S.specials || []).map((x) => ({ x, d: specialNext(x, day) })).filter((o) => o.d && daysBetween(day, o.d) <= 3).sort((a, b) => (a.d < b.d ? -1 : 1))[0];
+    if (sp) parts.push(`🎉 ${rel(sp.d)}: ${sp.x.title}`);
+    if (!parts.length) return null;
+    return [t('morningTitle'), parts.join(' · ')];
+  }
+  // Is the thing a reminder was about still open? (t-<task id>-<day>, r-<routine>-<day>; anything else: yes)
+  function reminderOpen(key) {
+    let m = /^t-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(key || '');
+    if (m) { const f = findTask(m[1]); return !!f && (f.rec ? !f.rec.done[f.date] : !f.task.done); }
+    m = /^r-(\w+)-(\d{4}-\d{2}-\d{2})$/.exec(key || '');
+    if (m && ROUTINES.includes(m[1])) return routineHabits(m[1], m[2]).some((h) => !h.log[m[2]]);
+    return true;
+  }
+  // "Done" pressed on a task's reminder: tick it (never un-tick). True when something changed.
+  function doneFromReminder(key) {
+    const m = /^t-(.+)-(\d{4}-\d{2}-\d{2})$/.exec(key || '');
+    const f = m && findTask(m[1]);
+    if (!f) return false;
+    if (f.rec) { if (f.rec.done[f.date]) return false; f.rec.done[f.date] = true; return true; }
+    const x = f.task;
+    if (x.done) return false;
+    x.done = true;
+    x.doneAt = Date.now();
+    (x.sub || []).forEach((st) => { st.done = true; });
+    return true;
+  }
+  // Buttons pressed on reminders while Bloom was closed are applied when it opens.
+  async function applyNativeActions() {
+    if (!IS_NATIVE || !S.onboarded) return;
+    const list = await NATIVE.takeActions();
+    const n = list.filter((a) => a && a.a === 'done' && doneFromReminder(a.key)).length;
+    if (!n) return;
+    save();
+    if (!modalOpen) render();
+    checkRewards();
+    toast(t('doneFromNotif', { n }));
+  }
+  const nativeNames = () => ({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer'), done: t('actDone'), snooze: t('actSnooze') });
   // What the home screen widget shows: a week of days, so it stays right after midnight without opening the app.
   function widgetPayload() {
     const today = ymd(), days = {};
@@ -3234,7 +3291,7 @@
         l: date.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }),
         w: date.toLocaleDateString(locale(), { weekday: 'long' }),
         c: classesOn(d).filter((c) => c.c && isHm(c.start)).map((c) => [c.start, isHm(c.end) ? c.end : minToHm(hmToMin(c.start) + 40), c.c.name, c.c.room || '']),
-        t: [list.length - open.length, list.length, open.slice(0, 4).map((x) => x.title)],
+        t: [list.length - open.length, list.length, open.slice(0, 12).map((x) => x.title), open.slice(0, 12).map((x) => x.id)],
       };
     }
     const exams = S.exams.filter((e) => isYmd(e.date) && e.date >= today && !handedIn(e)).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))
@@ -3242,7 +3299,7 @@
     return {
       v: 1, pet: PET_EMOJI[S.settings.pet] || '🐰', streak: currentBestStreak(), days, exams,
       s: { today: t('today'), now: t('wNow'), next: t('wNext'), tomorrow: t('tomorrow'), exam: t('wExam'), due: t('wDue'), examToday: t('wExamToday'),
-        examTomorrow: t('wExamTomorrow'), inDays: t('wInDays', { n: '{n}' }), tasks: t('wTasks'), noTasks: t('wNoTasks'), allDone: t('wAllDone') },
+        examTomorrow: t('wExamTomorrow'), inDays: t('wInDays', { n: '{n}' }), tasks: t('wTasks'), noTasks: t('wNoTasks'), allDone: t('wAllDone'), nextTask: t('wNextTask') },
     };
   }
   async function refreshNativeState() {
@@ -3255,7 +3312,9 @@
   // A tap on a reminder or on the widget opens the right place.
   function nativeAction(a) {
     if (!S.onboarded || !a) return;
+    if (a.button === 'bg-done') { if (doneFromReminder(a.key)) { save(); render(); checkRewards(); } return; }
     if (a.action === 'newtask') { go('today'); afterNav(() => quickAdd('task')); return; }
+    if (a.action === 'share') { go('today'); afterNav(() => quickAdd(null, a.text)); return; }
     const tab = a.tab || a.action;
     go(['school', 'focus', 'growth', 'me'].includes(tab) ? tab : 'today');
   }
@@ -3433,9 +3492,9 @@
     if (sp.length) { L.push('Special days:'); sp.forEach(({ x, d }) => L.push(`- ${day(d)} ${x.title}${x.yearly ? ' (every year)' : ''}`)); }
     return L.join('\n').slice(0, 11500);
   }
-  // The next date a special day falls on (yearly ones roll over to next year).
-  function specialNext(x) {
-    const today = ymd();
+  // The next date a special day falls on, from today (or from the given day); yearly ones roll over to next year.
+  function specialNext(x, from) {
+    const today = from || ymd();
     if (!isYmd(x.date)) return null;
     if (!x.yearly) return x.date >= today ? x.date : null;
     const md = x.date.slice(5), y = Number(today.slice(0, 4));
@@ -4036,6 +4095,11 @@
       }
       go('focus');
     },
+    morningsum: () => {
+      S.settings.morning = S.settings.morning === false;
+      save(); render();
+      if (S.settings.morning) askNotif(true);
+    },
     classremind: async () => {
       S.settings.classRemind = !S.settings.classRemind;
       save(); render();
@@ -4123,7 +4187,7 @@
     },
     mood: ({ i }) => { const d = ymd(); S.journal[d] = { ...(S.journal[d] || { text: '' }), mood: Number(i) }; save(); render(); sfx.pop(); },
     theme: ({ k }) => { S.settings.theme = k; applyTheme(); save(); render(); },
-    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); },
+    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); if (IS_NATIVE) { NATIVE.setChannels(nativeNames()); planNative(true); } },
     sfx: () => { S.settings.sfx = !S.settings.sfx; save(); if (S.settings.sfx) { ensureAudio(); sfx.pop(); } render(); },
     haptics: () => { S.settings.haptics = !S.settings.haptics; save(); haptic(30); render(); },
     enablenotif: async () => { await askNotif(); render(); },
@@ -4328,7 +4392,8 @@
   }
   const params = new URLSearchParams(location.search);
   // Clean the address first, so the pages and sheets opened below don't inherit ?tab=… / ?k=… in their history entries.
-  if (params.has('tab') || params.has('action') || params.has('k')) history.replaceState(history.state, '', location.pathname);
+  const shared = ['title', 'text', 'url'].map((k) => (params.get(k) || '').trim()).filter((v, i, a) => v && a.indexOf(v) === i).join('\n');
+  if (['tab', 'action', 'k', 'title', 'text', 'url'].some((k) => params.has(k))) history.replaceState(history.state, '', location.pathname);
   if (params.get('k')) {
     localStorage.setItem('bloom-space', params.get('k').trim());
     setTimeout(() => toast('💌 ' + t('pairedOk', { from: fromName() })), 900);
@@ -4345,13 +4410,15 @@
     if (tab && ['school', 'focus', 'growth', 'me'].includes(tab)) go(tab);
     else if (tab === 'timer' || (S.timer && S.timer.running)) go('focus');
     if (params.get('action') === 'newtask') quickAdd('task');
+    else if (shared) quickAdd(null, shared.slice(0, 2000));
   }
   if (IS_NATIVE) {
     // Android app: reminders are scheduled with the phone, the widget gets fresh data, taps open the right tab.
-    NATIVE.setChannels({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer') });
+    NATIVE.setChannels(nativeNames());
     NATIVE.onAction(nativeAction);
-    NATIVE.onResume(() => { refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
+    NATIVE.onResume(() => { applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
     NATIVE.onPause(() => { planNative(true); if (S.backup.on) scheduleBackup(true); });
+    applyNativeActions();
     refreshNativeState().then(() => planNative(true));
     setTimeout(() => checkUpdate(false), 4000);
   }

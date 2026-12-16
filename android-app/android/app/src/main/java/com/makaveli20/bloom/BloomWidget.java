@@ -21,8 +21,9 @@ import org.json.JSONObject;
  *
  * The app sends a small JSON snapshot (see widgetPayload() in the web app) with a week of days, so the widget
  * stays right after midnight and between classes even when the app isn't opened. Shape:
- * {pet, streak, s: {strings}, days: {"YYYY-MM-DD": {l: "Wed 16 Dec", w: "Wed", c: [[start, end, name, room]], t: [done, total, [titles]]}},
- *  exams: [[name, "YYYY-MM-DD", time, 1 if it is something to hand in]]}
+ * {pet, streak, s: {strings}, days: {"YYYY-MM-DD": {l: "Wed 16 Dec", w: "Wed", c: [[start, end, name, room]],
+ *  t: [done, total, [open task titles], [their ids]]}}, exams: [[name, "YYYY-MM-DD", time, 1 if it is something to hand in]]}
+ * The small one-line widget (BloomMiniWidget) reads the same snapshot.
  */
 public class BloomWidget extends AppWidgetProvider {
 
@@ -64,17 +65,57 @@ public class BloomWidget extends AppWidgetProvider {
 
     @Override
     public void onDisabled(Context ctx) {
+        AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
+        if (mgr.getAppWidgetIds(new ComponentName(ctx, BloomMiniWidget.class)).length > 0) return; // the small one still needs the redraws
         AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
         if (am != null) am.cancel(refreshIntent(ctx));
     }
 
+    /** Redraws every Bloom widget on the home screen, big and small. */
     static void refreshAll(Context ctx) {
         AppWidgetManager mgr = AppWidgetManager.getInstance(ctx);
         int[] ids = mgr.getAppWidgetIds(new ComponentName(ctx, BloomWidget.class));
-        if (ids.length == 0) return;
+        int[] mini = mgr.getAppWidgetIds(new ComponentName(ctx, BloomMiniWidget.class));
+        if (ids.length == 0 && mini.length == 0) return;
         JSONObject d = load(ctx);
         for (int id : ids) render(ctx, mgr, id, d);
+        for (int id : mini) BloomMiniWidget.render(ctx, mgr, id, d);
         scheduleNext(ctx, d);
+    }
+
+    /**
+     * A task finished from its reminder's "Done" button while the app is closed: count it and take it off the
+     * list now; the app sends a fresh snapshot the next time it is opened.
+     * Keys look like "t-<task id>-YYYY-MM-DD" (a repeating task's id is "<id>@YYYY-MM-DD").
+     */
+    static void markDone(Context ctx, String key) {
+        if (key == null || !key.startsWith("t-") || key.length() < 14) return;
+        String day = key.substring(key.length() - 10);
+        String id = key.substring(2, key.length() - 11);
+        JSONObject d = load(ctx);
+        JSONObject days = d == null ? null : d.optJSONObject("days");
+        JSONObject dd = days == null ? null : days.optJSONObject(day);
+        JSONArray t = dd == null ? null : dd.optJSONArray("t");
+        JSONArray ids = t == null ? null : t.optJSONArray(3);
+        if (ids == null) return;
+        int at = -1;
+        for (int i = 0; i < ids.length(); i++) {
+            if (id.equals(ids.optString(i))) {
+                at = i;
+                break;
+            }
+        }
+        if (at < 0) return; // already done, or not on this day's list
+        try {
+            ids.remove(at);
+            JSONArray titles = t.optJSONArray(2);
+            if (titles != null && at < titles.length()) titles.remove(at);
+            t.put(0, Math.min(t.optInt(1, 0), t.optInt(0, 0) + 1));
+            save(ctx, d.toString());
+        } catch (Exception e) {
+            return;
+        }
+        refreshAll(ctx);
     }
 
     /* ---------- drawing ---------- */

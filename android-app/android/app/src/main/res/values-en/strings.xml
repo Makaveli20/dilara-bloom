@@ -4,4 +4,9 @@
     <string name="widget_title">Today</string>
     <string name="widget_empty">Open Bloom once to fill this in 🌸</string>
     <string name="widget_add">Add task</string>
+    <string name="widget_mini_name">Bloom mini</string>
+    <string name="widget_mini_description">The next class, exam or task in one line</string>
+    <string name="widget_mini_sample_tag">📚 Next</string>
+    <string name="widget_mini_sample_text">Maths · 09:00 · B204</string>
+    <string name="share_label">Add to Bloom</string>
 </resources>

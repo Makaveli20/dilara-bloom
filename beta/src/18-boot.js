@@ -18,7 +18,8 @@
   }
   const params = new URLSearchParams(location.search);
   // Clean the address first, so the pages and sheets opened below don't inherit ?tab=… / ?k=… in their history entries.
-  if (params.has('tab') || params.has('action') || params.has('k')) history.replaceState(history.state, '', location.pathname);
+  const shared = ['title', 'text', 'url'].map((k) => (params.get(k) || '').trim()).filter((v, i, a) => v && a.indexOf(v) === i).join('\n');
+  if (['tab', 'action', 'k', 'title', 'text', 'url'].some((k) => params.has(k))) history.replaceState(history.state, '', location.pathname);
   if (params.get('k')) {
     localStorage.setItem('bloom-space', params.get('k').trim());
     setTimeout(() => toast('💌 ' + t('pairedOk', { from: fromName() })), 900);
@@ -35,13 +36,15 @@
     if (tab && ['school', 'focus', 'growth', 'me'].includes(tab)) go(tab);
     else if (tab === 'timer' || (S.timer && S.timer.running)) go('focus');
     if (params.get('action') === 'newtask') quickAdd('task');
+    else if (shared) quickAdd(null, shared.slice(0, 2000));
   }
   if (IS_NATIVE) {
     // Android app: reminders are scheduled with the phone, the widget gets fresh data, taps open the right tab.
-    NATIVE.setChannels({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer') });
+    NATIVE.setChannels(nativeNames());
     NATIVE.onAction(nativeAction);
-    NATIVE.onResume(() => { refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
+    NATIVE.onResume(() => { applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
     NATIVE.onPause(() => { planNative(true); if (S.backup.on) scheduleBackup(true); });
+    applyNativeActions();
     refreshNativeState().then(() => planNative(true));
     setTimeout(() => checkUpdate(false), 4000);
   }

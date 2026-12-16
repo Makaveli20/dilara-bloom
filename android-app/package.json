@@ -4,7 +4,7 @@
   "version": "2.0.0",
   "description": "Android (Capacitor) shell for Dilara's Bloom v2. The web files come from ../beta; see README.md.",
   "scripts": {
-    "www": "node scripts/prepare-www.mjs",
+    "www": "node scripts/prepare-www.mjs && node scripts/patch-plugins.mjs",
     "sync": "npm run www && npx cap sync android"
   },
   "dependencies": {

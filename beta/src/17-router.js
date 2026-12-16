@@ -192,6 +192,11 @@
       }
       go('focus');
     },
+    morningsum: () => {
+      S.settings.morning = S.settings.morning === false;
+      save(); render();
+      if (S.settings.morning) askNotif(true);
+    },
     classremind: async () => {
       S.settings.classRemind = !S.settings.classRemind;
       save(); render();
@@ -279,7 +284,7 @@
     },
     mood: ({ i }) => { const d = ymd(); S.journal[d] = { ...(S.journal[d] || { text: '' }), mood: Number(i) }; save(); render(); sfx.pop(); },
     theme: ({ k }) => { S.settings.theme = k; applyTheme(); save(); render(); },
-    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); },
+    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); if (IS_NATIVE) { NATIVE.setChannels(nativeNames()); planNative(true); } },
     sfx: () => { S.settings.sfx = !S.settings.sfx; save(); if (S.settings.sfx) { ensureAudio(); sfx.pop(); } render(); },
     haptics: () => { S.settings.haptics = !S.settings.haptics; save(); haptic(30); render(); },
     enablenotif: async () => { await askNotif(); render(); },

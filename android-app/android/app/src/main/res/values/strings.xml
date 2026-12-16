@@ -8,4 +8,9 @@
     <string name="widget_title">Bugün</string>
     <string name="widget_empty">Bloom\'u bir kez aç, burası dolsun 🌸</string>
     <string name="widget_add">Görev ekle</string>
+    <string name="widget_mini_name">Bloom mini</string>
+    <string name="widget_mini_description">Tek satırda sıradaki ders, sınav ya da görev</string>
+    <string name="widget_mini_sample_tag">📚 Sıradaki</string>
+    <string name="widget_mini_sample_text">Matematik · 09:00 · B204</string>
+    <string name="share_label">Bloom\'a ekle</string>
 </resources>

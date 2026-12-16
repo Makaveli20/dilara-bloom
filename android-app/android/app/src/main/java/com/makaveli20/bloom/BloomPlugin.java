@@ -8,15 +8,21 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.PowerManager;
 import android.provider.Settings;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import java.util.Iterator;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
- * Small native bridge for the web app: feeds the home screen widget, opens the right system settings pages,
- * and tells the page when it was opened from the widget (event "action": today, school, focus or newtask).
+ * Small native bridge for the web app: feeds the home screen widgets, opens the right system settings pages,
+ * hands over the taps on reminder buttons made while the app was closed (BloomActionReceiver), and tells the page
+ * when it was opened from a widget or from "Share" in another app (event "action": today, school, focus,
+ * newtask, or share with its text).
  */
 @CapacitorPlugin(name = "Bloom")
 public class BloomPlugin extends Plugin {
@@ -56,6 +62,53 @@ public class BloomPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("value", asked);
         call.resolve(ret);
+    }
+
+    /** Reminder buttons pressed while the app was closed: [{a: "done", key, at}], oldest first. Emptied by the call. */
+    @PluginMethod
+    public void takeActions(PluginCall call) {
+        JSONArray list = BloomActionReceiver.takeInbox(getContext());
+        JSObject ret = new JSObject();
+        try {
+            ret.put("actions", new JSArray(list.toString()));
+        } catch (Exception e) {
+            ret.put("actions", new JSArray());
+        }
+        call.resolve(ret);
+    }
+
+    /** Reminders waiting to come back after "In 10 min": [{id, key, at}]. */
+    @PluginMethod
+    public void snoozes(PluginCall call) {
+        JSONObject all = BloomActionReceiver.snoozes(getContext());
+        JSArray out = new JSArray();
+        Iterator<String> it = all.keys();
+        while (it.hasNext()) {
+            String id = it.next();
+            JSONObject s = all.optJSONObject(id);
+            if (s == null) continue;
+            JSObject o = new JSObject();
+            o.put("id", Integer.parseInt(id));
+            o.put("key", s.optString("key", ""));
+            o.put("at", s.optLong("at", 0));
+            out.put(o);
+        }
+        JSObject ret = new JSObject();
+        ret.put("snoozes", out);
+        call.resolve(ret);
+    }
+
+    /** Drops snoozed reminders whose task was done or deleted in the app meanwhile. */
+    @PluginMethod
+    public void dropSnoozes(PluginCall call) {
+        JSArray ids = call.getArray("ids");
+        if (ids != null) {
+            for (int i = 0; i < ids.length(); i++) {
+                int id = ids.optInt(i, Integer.MIN_VALUE);
+                if (id != Integer.MIN_VALUE) BloomActionReceiver.removeSnooze(getContext(), id);
+            }
+        }
+        call.resolve();
     }
 
     @PluginMethod
@@ -113,6 +166,23 @@ public class BloomPlugin extends Plugin {
     protected void handleOnNewIntent(Intent intent) {
         super.handleOnNewIntent(intent);
         if (intent == null) return;
+        if (Intent.ACTION_SEND.equals(intent.getAction()) && "text/plain".equals(intent.getType())) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            String subject = intent.getStringExtra(Intent.EXTRA_SUBJECT);
+            if (text == null) text = "";
+            if (subject != null && !subject.isEmpty() && !text.contains(subject)) text = text.isEmpty() ? subject : subject + "\n" + text;
+            // only once: the same intent can be handed over again when the activity is recreated
+            intent.setAction(Intent.ACTION_MAIN);
+            intent.removeExtra(Intent.EXTRA_TEXT);
+            intent.removeExtra(Intent.EXTRA_SUBJECT);
+            text = text.trim();
+            if (text.isEmpty()) return;
+            JSObject data = new JSObject();
+            data.put("action", "share");
+            data.put("text", text.length() > 2000 ? text.substring(0, 2000) : text);
+            notifyListeners("action", data, true);
+            return;
+        }
         String action = intent.getStringExtra(EXTRA_ACTION);
         if (action == null) return;
         // only once: the same intent can be handed over again when the activity is recreated
