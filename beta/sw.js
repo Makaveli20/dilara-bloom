@@ -1,6 +1,6 @@
 /* Bloom beta service worker: offline cache (stale-while-revalidate) and notification clicks.
    Lives in /beta/ with scope ./ so it never touches the main app. Bump CACHE on every release. */
-const CACHE = 'bloom-beta-8';
+const CACHE = 'bloom-beta-9';
 const ASSETS = ['./', 'index.html', 'styles.css', 'firebase-config.js', 'content.js', 'app.js', 'remote.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/badge-96.png'];
 

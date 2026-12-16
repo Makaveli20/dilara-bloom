@@ -3,6 +3,7 @@
   window.addEventListener('online', () => scheduleBackup(true));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { if (S.backup.on) scheduleBackup(true); return; }
+    notesShown();
     loop();
     checkReminders();
     syncJourney();
@@ -27,7 +28,8 @@
   applyTheme();
   syncJourney();
   window.BLOOM_APPLY_INBOX = applyInbox;
-  if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.start) { try { window.BLOOM_REMOTE.start(applyInbox); } catch (e) { /* remote unavailable */ } }
+  window.BLOOM_APPLY_TOGETHER = applyTogether;
+  if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.start) { try { window.BLOOM_REMOTE.start(applyInbox, applyTogether); } catch (e) { /* remote unavailable */ } }
   if (S.badgesSeen == null) checkRewards(true);
   quietSave();
   render();
@@ -42,8 +44,9 @@
     // Android app: reminders are scheduled with the phone, the widget gets fresh data, taps open the right tab.
     NATIVE.setChannels(nativeNames());
     NATIVE.onAction(nativeAction);
-    NATIVE.onResume(() => { applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
-    NATIVE.onPause(() => { planNative(true); if (S.backup.on) scheduleBackup(true); });
+    NATIVE.onResume(() => { nativeHidden = false; notesShown(); applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
+    NATIVE.onPause(() => { nativeHidden = true; planNative(true); if (S.backup.on) scheduleBackup(true); });
+    notesWatch();
     applyNativeActions();
     refreshNativeState().then(() => planNative(true));
     setTimeout(() => checkUpdate(false), 4000);
@@ -52,5 +55,5 @@
   checkReminders();
   setInterval(loop, 1000);
   setInterval(slowLoop, 20000);
-  if (IS_BETA) window.__bloomTest = { parseQuick, state: () => S, weekStats, encryptState, decryptDoc, newBackupCode, applyInbox, surpriseProgress };
+  if (IS_BETA) window.__bloomTest = { parseQuick, state: () => S, weekStats, encryptState, decryptDoc, newBackupCode, applyInbox, applyTogether, pushTogether, surpriseProgress };
 })();

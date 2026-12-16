@@ -101,6 +101,7 @@
   function save() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(S)); } catch (e) { /* storage full: nothing else we can do */ }
     scheduleBackup();
+    scheduleTogether();
     if (IS_NATIVE) planNative();
   }
 
@@ -891,15 +892,17 @@
       <div class="tiptxt">${esc(tip)}</div></div></section>`;
   }
   /* ---------- notes, tasks and surprise boxes from Yağız ---------- */
-  // Items arrive through window.BLOOM_REMOTE (remote.js): { id, type: 'note' | 'task' | 'surprise', text, date?, time?, cond?, from?, at }
+  // Items arrive through window.BLOOM_REMOTE (remote.js): { id, type: 'note' | 'task' | 'surprise' | 'special', text, date?, time?,
+  // cond?, yearly?, emoji?, from?, at }. Type 'together' (a habit shared with Yağız) is handled by applyTogether (07-together.js).
   const fromName = () => (window.BLOOM_REMOTE && window.BLOOM_REMOTE.fromName) || (window.BLOOM_FIREBASE_CONFIG && window.BLOOM_FIREBASE_CONFIG.fromName) || 'Yağız';
   const SURPRISE_KINDS = ['date', 'streak', 'focus', 'tasks'];
 
   function applyInbox(items, quiet) {
-    let changed = false, newNote = null, newTask = null, newGift = null;
+    let changed = false, newNote = null, newTask = null, newGift = null, newSpecial = null;
     (items || []).forEach((it) => {
       if (!it || !it.id || S.inboxSeen[it.id]) return;
-      if (!['task', 'note', 'surprise'].includes(it.type)) return;
+      if (!['task', 'note', 'surprise', 'special'].includes(it.type)) return;
+      if (it.type === 'special' && !isYmd(it.date)) return;
       S.inboxSeen[it.id] = Date.now();
       changed = true;
       const from = String(it.from || fromName()).slice(0, 30);
@@ -908,6 +911,11 @@
         const time = isHm(it.time) ? it.time : '';
         S.tasks.push({ id: 'r-' + it.id, title: String(it.text || '').slice(0, 120), date: isYmd(it.date) ? it.date : ymd(), time, priority: 1, remind: !!time, done: false, sub: [], from });
         newTask = it;
+      } else if (it.type === 'special') {
+        const title = String(it.text || '').slice(0, 60);
+        const emoji = SPECIAL_EMOJI.includes(it.emoji) ? it.emoji : specialEmojiFor(title);
+        S.specials.push({ id: 'r-' + it.id, title, date: it.date, yearly: !!it.yearly, emoji, created: at, from });
+        newSpecial = it;
       } else if (it.type === 'surprise') {
         const c = it.cond || {};
         const k = SURPRISE_KINDS.includes(c.k) ? c.k : 'date';
@@ -922,21 +930,23 @@
         newNote = it;
       }
     });
-    if (!changed) return;
-    S.inbox = S.inbox.slice(0, 60);
-    save();
-    render();
-    if (quiet) return;
-    if (newGift) {
-      const m = t('giftNew', { from: newGift.from || fromName() });
-      toast(m); notify(m, t('giftNewBody'), 'bloom-gift'); confetti(50); sfx.chime();
-    } else if (newNote) {
-      const m = t('fromNew', { from: newNote.from || fromName() });
-      toast(m); notify(m, String(newNote.text || '').slice(0, 120), 'bloom-from'); confetti(60); sfx.chime();
-    } else if (newTask) {
-      const m = t('fromTask', { from: newTask.from || fromName() });
-      toast(m); notify(m, String(newTask.text || ''), 'bloom-from'); sfx.pop();
+    if (changed) {
+      S.inbox = S.inbox.slice(0, 60);
+      save();
+      render();
     }
+    if (changed && !quiet) {
+      if (newGift) {
+        announce(t('giftNew', { from: newGift.from || fromName() }), t('giftNewBody'), 'bloom-gift'); confetti(50); sfx.chime();
+      } else if (newNote) {
+        announce(t('fromNew', { from: newNote.from || fromName() }), String(newNote.text || '').slice(0, 120), 'bloom-from'); confetti(60); sfx.chime();
+      } else if (newTask) {
+        announce(t('fromTask', { from: newTask.from || fromName() }), String(newTask.text || ''), 'bloom-from'); sfx.pop();
+      } else if (newSpecial) {
+        announce(t('fromSpecial', { from: newSpecial.from || fromName() }), String(newSpecial.text || ''), 'bloom-from'); sfx.pop();
+      }
+    }
+    notesSeen(items);
   }
 
   function fromCard() {
@@ -1042,6 +1052,126 @@
       ${notes.map((n) => `<div class="card"><div class="tiny">${n.gift ? '🎁 ' : ''}${esc(n.from)} · ${esc(new Date(n.at).toLocaleDateString(locale(), { day: 'numeric', month: 'long' }))} ${n.loved ? '💗' : ''}</div>
         <div class="fromtxt small-txt">${esc(n.text)}</div></div>`).join('')}
       <div class="actions"><button class="btn" data-act="close">${t('close')}</button></div>`, null, { label: t('allNotes', { from: fromName() }) });
+  }
+  /* ---------- habits together with Yağız, and his notes while Bloom is closed ----------
+     A "together" item from his panel becomes one of her habits (id "tg-<item id>", h.together = item id).
+     His days arrive in item.his and are kept in h.his; her days go back to item.her (only for these habits,
+     the last 60 days), so each of them sees the other's tick. If he removes it, it stays as her own habit. */
+  const TG_DAYS = 60;
+  const cleanDays = (m) => {
+    const out = {};
+    if (m && typeof m === 'object') Object.keys(m).sort().forEach((d) => { if (isYmd(d) && m[d] === true) out[d] = true; });
+    return out;
+  };
+  // items: every together item of the space (a separate query, so old ones don't drop out of the latest-60 list)
+  function applyTogether(items, fromCache) {
+    const today = ymd();
+    const live = new Set();
+    let changed = false, added = null, hisNow = null;
+    (items || []).forEach((it) => {
+      if (!it || !it.id || it.type !== 'together') return;
+      live.add(it.id);
+      const his = cleanDays(it.his);
+      let h = S.habits.find((x) => x.together === it.id);
+      if (!h) {
+        if (S.inboxSeen[it.id]) return; // she removed it: don't bring it back
+        const name = String(it.text || '').trim().slice(0, 60);
+        if (!name) return;
+        S.inboxSeen[it.id] = Date.now();
+        h = {
+          id: 'tg-' + it.id, name, emoji: String(it.emoji || '').slice(0, 8) || '👫', routine: 'any', days: [0, 1, 2, 3, 4, 5, 6],
+          log: {}, created: today, minutes: 0, target: 1, together: it.id, his, from: String(it.from || fromName()).slice(0, 30),
+        };
+        S.habits.push(h);
+        changed = true;
+        added = h;
+        return;
+      }
+      if (JSON.stringify(h.his || {}) !== JSON.stringify(his)) {
+        if (his[today] && !(h.his || {})[today] && !h.log[today]) hisNow = h;
+        h.his = his;
+        changed = true;
+      }
+    });
+    // removed from his panel (only trusted when the list came from the server, not from an offline cache)
+    if (!fromCache) {
+      S.habits.forEach((h) => {
+        if (h.together && !live.has(h.together)) { delete h.together; delete h.his; changed = true; }
+      });
+    }
+    if (!changed) return;
+    save();
+    render();
+    if (added) {
+      announce(t('tgNewToast', { from: added.from, s: added.name }), added.name, 'bloom-from');
+      sfx.pop();
+    } else if (hisNow) {
+      toast(t('tgHisToast', { from: hisNow.from, s: hisNow.name }));
+    }
+  }
+  // Her ticks on together habits go back to his panel (after a short pause, so quick taps make one write).
+  let tgTimer = 0;
+  const tgSent = {};
+  function scheduleTogether() {
+    if (!S.habits.some((h) => h.together)) return;
+    clearTimeout(tgTimer);
+    tgTimer = setTimeout(pushTogether, 1200);
+  }
+  function pushTogether() {
+    const R = window.BLOOM_REMOTE;
+    if (!R || !R.setTogether || !localStorage.getItem('bloom-space')) return;
+    const from = addDays(ymd(), -(TG_DAYS - 1));
+    S.habits.forEach((h) => {
+      if (!h.together) return;
+      const her = {};
+      Object.keys(h.log).sort().forEach((d) => { if (h.log[d] && d >= from && isYmd(d)) her[d] = true; });
+      const sig = JSON.stringify(her);
+      if (tgSent[h.together] === sig) return;
+      tgSent[h.together] = sig;
+      Promise.resolve(R.setTogether(h.together, her)).catch(() => { delete tgSent[h.together]; });
+    });
+  }
+  // On her habit row: what he did that day
+  function togetherMeta(h, d) {
+    const his = (h.his || {})[d];
+    if (his && h.log[d]) return `<span class="tg on">💞 ${t('tgBoth')}</span>`;
+    if (his) return `<span class="tg on">👫 ${te('tgHisDone', { from: h.from || fromName() })}</span>`;
+    return `<span class="tg">👫 ${te('tgWith', { from: h.from || fromName() })}</span>`;
+  }
+
+  /* While Bloom is on screen a toast is enough. In the background the browser version shows a notification; the
+     Android app leaves that to its background check (BloomNotesWorker.java), which also works with the app closed.
+     The app tells it the newest item it has shown ("at" in the panel's clock), so nothing is announced twice. */
+  let nativeHidden = false, notesAtSeen = 0, notesAtSent = 0;
+  const appHidden = () => document.visibilityState === 'hidden' || nativeHidden;
+  function announce(m, body, tag) {
+    toast(m);
+    if (!appHidden()) return;
+    if (IS_NATIVE) notesWatch({ kick: true });
+    else notify(m, body, tag);
+  }
+  function notesSeen(items) {
+    (items || []).forEach((it) => { const at = Number(it && it.at) || 0; if (at > notesAtSeen) notesAtSeen = at; });
+    if (!appHidden()) notesShown();
+  }
+  function notesShown() {
+    if (!IS_NATIVE || notesAtSeen <= notesAtSent) return;
+    notesAtSent = notesAtSeen;
+    notesWatch({ lastAt: notesAtSeen });
+  }
+  function notesWatch(extra) {
+    if (!IS_NATIVE || !NATIVE.watchNotes) return;
+    const cfg = window.BLOOM_FIREBASE_CONFIG || {};
+    const space = localStorage.getItem('bloom-space');
+    if (!space || !cfg.projectId) { NATIVE.unwatchNotes(); return; }
+    const from = fromName();
+    NATIVE.watchNotes({
+      space, project: cfg.projectId, ...extra,
+      strings: {
+        note: t('fromNew', { from }), task: t('fromTask', { from }), surprise: t('giftNew', { from }), surpriseBody: t('giftNewBody'),
+        special: t('fromSpecial', { from }), together: t('tgNewTitle', { from }), channel: t('chNotes', { from }),
+      },
+    });
   }
   /* ---------- shared view bits ---------- */
   function subHead(title, extra) {
@@ -1186,6 +1316,7 @@
     if (!compact) meta.push(`<span>${ROUTINE_EMOJI[h.routine]} ${t(h.routine)}</span>`);
     if (h.minutes) meta.push(`<span>⏱ ${esc(fmtMins(h.minutes))}</span>`);
     if (counted) meta.push(`<span>🎯 ${h.target}${h.unit ? ' ' + esc(h.unit) : ''}</span>`);
+    if (h.together) meta.push(togetherMeta(h, d));
     let control = '';
     if (isDue(h, d)) {
       control = counted && !on
@@ -1275,6 +1406,7 @@
       </header>
       ${updateCard()}
       ${fromCard()}
+      ${specialCard()}
       ${surpriseRows()}
       ${summaryTeaser()}
       ${examGlance()}
@@ -1856,14 +1988,17 @@
   const isStandalone = () => IS_NATIVE || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   function viewMe() {
     const map = { wardrobe: viewWardrobe, calendar: viewCalendar, summary: viewSummary, journal: viewJournal, breathe: viewBreathe, journeys: viewJourneys,
-      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget, notes: viewNotes };
+      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget, notes: viewNotes,
+      specials: viewSpecials };
     if (ui.me && map[ui.me]) return map[ui.me]();
     const today = ymd(), month = today.slice(0, 7);
     const stickers = Array.from({ length: parseYmd(today).getDate() }, (_, i) => `${month}-${pad(i + 1)}`).filter((d) => stickerKind(d)).length;
     const j = S.journal[today];
     const info = journeyInfo();
+    const sp = specialsUpcoming()[0];
     const tiles = [
       ['notes', '📝', t('notes'), S.notes.length ? t('notesN', { n: S.notes.length }) : t('notesSub')],
+      ['specials', '🎉', t('specials'), sp ? `${sp.x.emoji || '🎉'} ${sp.x.title} · ${specialLeft(sp.n)}` : t('specialsSub')],
       ['calendar', '📅', t('stickerCal'), t('stickersMonth', { n: stickers })],
       ['summary', '🎀', t('weeklySummary'), t('weeklySummarySub')],
       ['journal', '📔', t('journal'), j && j.mood != null ? t('todayMood', { m: MOODS[j.mood] }) : t('journalSub')],
@@ -2393,6 +2528,107 @@
     if (!n) return;
     if (ui.tab !== 'me' || ui.me !== 'notes') { go('me', 'notes'); afterNav(() => noteForm(n)); } else noteForm(n);
   }
+  /* ---------- special days: birthdays, anniversaries, trips. A countdown on Today (a week before), the list in Me ----------
+     S.specials: { id, title, date (YYYY-MM-DD), yearly, emoji, created, from? }. Yağız can add them from his panel
+     (ids "r-…"), and the assistant can too. */
+  const SPECIAL_EMOJI = ['🎂', '💕', '🎉', '🎁', '✈️', '🎓', '🎵', '🌸', '🏖️', '⭐'];
+  function specialEmojiFor(title) {
+    const s = trLower(title || '');
+    if (/doğum|birthday|bday/.test(s)) return '🎂';
+    if (/yıl ?dönüm|anniversary|sevgililer|valentine|buluşma|date night/.test(s)) return '💕';
+    if (/tatil|gezi|seyahat|uçuş|trip|holiday|flight|travel/.test(s)) return '✈️';
+    if (/konser|concert|festival/.test(s)) return '🎵';
+    if (/mezuniyet|graduation/.test(s)) return '🎓';
+    return '🎉';
+  }
+  // Upcoming special days with their next date and days left, nearest first. One-off days that have passed drop out.
+  function specialsUpcoming() {
+    const today = ymd();
+    return S.specials.map((x) => ({ x, d: specialNext(x) })).filter((o) => o.d)
+      .map((o) => ({ ...o, n: daysBetween(today, o.d) })).sort((a, b) => a.n - b.n || String(a.x.title).localeCompare(String(b.x.title)));
+  }
+  const specialLeft = (n) => (n === 0 ? t('spToday') : n === 1 ? t('tomorrow') : t('spInDays', { n }));
+  // Today: the nearest special day, only in its last week, and a little party on the day itself.
+  function specialCard() {
+    const up = specialsUpcoming()[0];
+    if (!up || up.n > 7) return '';
+    const { x, n, d } = up;
+    if (n === 0 && S.hints['sp-' + x.id] !== d) {
+      S.hints['sp-' + x.id] = d;
+      quietSave();
+      setTimeout(() => { confetti(40); sfx.chime(); }, 500);
+    }
+    return `<button class="card specialrow ${n === 0 ? 'on' : ''}" data-act="go" data-tab="me" data-sub="specials" aria-label="${esc(`${x.title}, ${specialLeft(n)}`)}">
+      <span class="sp-emoji" aria-hidden="true">${esc(x.emoji || '🎉')}</span>
+      <span class="grow"><span class="block sp-t ellipsis">${n === 0 ? te('spTodayTitle', { s: x.title }) : esc(x.title)}</span>
+        <span class="tiny block">${esc(fmtDate(d, { weekday: 'long', day: 'numeric', month: 'long' }))}</span></span>
+      ${n === 0 ? '' : `<span class="pill ${n <= 1 ? 'hot' : 'soft'} nowrap">${esc(specialLeft(n))}</span>`}</button>`;
+  }
+  function specialRow(o) {
+    const { x, n, d } = o;
+    const when = fmtDate(d, { day: 'numeric', month: 'long', ...(x.yearly || d.slice(0, 4) === ymd().slice(0, 4) ? {} : { year: 'numeric' }) });
+    return `<button class="card specialrow" data-act="editspecial" data-id="${esc(x.id)}">
+      <span class="sp-emoji" aria-hidden="true">${esc(x.emoji || '🎉')}</span>
+      <span class="grow"><span class="block sp-t ellipsis">${esc(x.title)}</span>
+        <span class="tiny block">${esc(when)}${x.yearly ? ' · ' + t('spYearly') : ''}${x.from ? ' · 💌 ' + esc(x.from) : ''}</span></span>
+      <span class="pill ${n <= 1 ? 'hot' : n <= 7 ? '' : 'soft'} nowrap">${esc(specialLeft(n))}</span></button>`;
+  }
+  function viewSpecials() {
+    const head = subHead(t('specials') + ' 🎉');
+    const list = specialsUpcoming();
+    if (!list.length) return head + emptyState('🎂', t('noSpecials'), 'newspecial', t('addSpecial'));
+    return `${head}<p class="small">${t('specialsHint')}</p><div class="mt">${list.map(specialRow).join('')}</div>
+      <button class="fab" data-act="newspecial" aria-label="${t('addSpecial')}">＋</button>`;
+  }
+  function specialForm(sp) {
+    const isNew = !sp;
+    const x = sp ? { ...sp } : { title: '', date: '', yearly: true, emoji: '' };
+    let yearly = !!x.yearly, emoji = x.emoji || '', picked = !!x.emoji;
+    openModal(`
+      <h3>${isNew ? t('addSpecial') : t('editSpecial')} 🎉</h3>
+      <label class="f" for="sptitle">${t('spWhat')}</label>
+      <input class="inp" id="sptitle" maxlength="60" value="${esc(x.title)}" placeholder="${t('spWhatPh')}" autocomplete="off" ${isNew ? 'autofocus' : ''}>
+      <label class="f" for="spdate">${t('date')}</label>
+      <input class="inp" type="date" id="spdate" value="${esc(x.date)}">
+      <div class="setrow"><div><div class="lbl">🔁 ${t('spYearlyQ')}</div><div class="desc">${t('spYearlyDesc')}</div></div>
+        <button type="button" class="switch ${yearly ? 'on' : ''}" id="spyearly" role="switch" aria-checked="${yearly}" aria-label="${t('spYearlyQ')}"></button></div>
+      <label class="f">${t('icon')}</label>
+      <div class="emojipick sp-pick" id="spemoji">${SPECIAL_EMOJI.map((e) => `<button type="button" class="${e === emoji ? 'on' : ''}" data-e="${e}" aria-pressed="${e === emoji}">${e}</button>`).join('')}</div>
+      <div class="err" id="sperr" role="alert"></div>
+      <div class="actions">
+        ${isNew ? `<button class="btn soft" data-act="close">${t('cancel')}</button>` : `<button class="btn danger" id="spdel">${t('del')}</button>`}
+        <button class="btn" id="spsave">${t('save')}</button>
+      </div>`, (el) => {
+      const title = $('#sptitle', el), box = $('#spemoji', el);
+      const mark = () => box.querySelectorAll('button').forEach((b) => { const on = b.dataset.e === emoji; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+      // until she picks one herself, the icon follows what she types (doğum günü → 🎂)
+      title.addEventListener('input', () => { if (!picked) { emoji = specialEmojiFor(title.value); mark(); } });
+      box.addEventListener('click', (ev) => { const b = ev.target.closest('button'); if (!b) return; emoji = b.dataset.e; picked = true; mark(); });
+      $('#spyearly', el).addEventListener('click', (ev) => { yearly = !yearly; ev.currentTarget.classList.toggle('on', yearly); ev.currentTarget.setAttribute('aria-checked', yearly); });
+      $('#spsave', el).addEventListener('click', () => {
+        const name = title.value.trim(), date = $('#spdate', el).value;
+        const err = !name ? t('errSpTitle') : !isYmd(date) ? t('errSpDate') : !yearly && date < ymd() ? t('errSpPast') : '';
+        if (err) { $('#sperr', el).textContent = err; (name ? $('#spdate', el) : title).focus(); return; }
+        const data = { title: name, date, yearly, emoji: emoji || specialEmojiFor(name) };
+        if (sp) Object.assign(sp, data);
+        else S.specials.push({ id: uid(), created: Date.now(), ...data });
+        save();
+        closeModal();
+        render();
+        const next = specialNext(sp || data), n = next ? daysBetween(ymd(), next) : -1;
+        toast(n < 0 ? t('saved') : t('spSaved', { d: n > 1 ? t('spLeft', { n }) : specialLeft(n) }));
+      });
+      if (!isNew) $('#spdel', el).addEventListener('click', () => {
+        const idx = S.specials.indexOf(sp);
+        confirmSheet(t('delSpecialQ'), sp.title, t('del'), () => {
+          S.specials = S.specials.filter((y) => y !== sp);
+          save(); render();
+          toast(t('deleted'), { label: t('undo'), fn: () => { S.specials.splice(Math.max(0, idx), 0, sp); save(); render(); } });
+        });
+      });
+      if (!picked && x.title) { emoji = specialEmojiFor(x.title); mark(); }
+    }, { label: isNew ? t('addSpecial') : t('editSpecial') });
+  }
   /* ---------- quick add: "yarın 16:30 kütüphane", "her pazartesi spor", "cuma 14.00 sınav !" ---------- */
   const NB = '(?<![\\p{L}\\p{N}])', NA = '(?![\\p{L}\\p{N}])';
   const SUF = "(?:['’]?(?:ya|ye|na|ne|a|e|da|de|ta|te|dan|den|tan|ten|ki)(?: kadar)?)?";
@@ -2847,6 +3083,7 @@
     const MINS = [0, 1, 2, 5, 10, 15, 20, 30];
     openModal(`
       <h3>${isNew ? t('addHabit') : t('editHabit')} 🌱</h3>
+      ${h.together ? `<p class="small tg-note">👫 ${te('tgFormNote', { from: h.from || fromName() })}</p>` : ''}
       <label class="f" for="hname">${t('habitName')}</label>
       <input class="inp" id="hname" maxlength="60" value="${esc(h.name)}" autocomplete="off" ${isNew ? 'autofocus' : ''}>
       <label class="f">${t('icon')}</label>
@@ -3023,7 +3260,9 @@
     save(); render();
     if (h.log[d]) {
       const p = dayProgress(d);
-      if (p.total && p.done === p.total) { celebrate('big'); toast(t('allDone')); } else celebrate('small');
+      if (p.total && p.done === p.total) { celebrate('big'); toast(t('allDone')); }
+      else if (h.together && (h.his || {})[d]) { celebrate('big'); toast(t('tgBothToast', { from: h.from || fromName() })); }
+      else celebrate('small');
       checkRewards();
     }
   }
@@ -3280,7 +3519,7 @@
     checkRewards();
     toast(t('doneFromNotif', { n }));
   }
-  const nativeNames = () => ({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer'), done: t('actDone'), snooze: t('actSnooze') });
+  const nativeNames = () => ({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer'), done: t('actDone'), snooze: t('actSnooze'), notes: t('chNotes', { from: fromName() }), notesDesc: t('chNotesDesc', { from: fromName() }) });
   // What the home screen widget shows: a week of days, so it stays right after midnight without opening the app.
   function widgetPayload() {
     const today = ymd(), days = {};
@@ -3566,9 +3805,9 @@
     if (a.type === 'special') {
       const title = clipTxt(a.title, 60);
       if (!title || !isYmd(a.date) || S.specials.some((x) => x.date === a.date && sameText(x.title, title))) return null;
-      const x = { id: uid(), title, date: a.date, yearly: !!a.yearly, created: Date.now() };
+      const x = { id: uid(), title, date: a.date, yearly: !!a.yearly, emoji: specialEmojiFor(title), created: Date.now() };
       S.specials.push(x);
-      return { k: 'special', id: x.id, icon: '🎉', label: `${title} · ${short(specialNext(x) || x.date)}` };
+      return { k: 'special', id: x.id, icon: x.emoji, label: `${title} · ${short(specialNext(x) || x.date)}` };
     }
     return null;
   }
@@ -4040,6 +4279,8 @@
     quickadd: () => quickAdd(),
     edittask: ({ id }) => taskForm(id),
     toggletask: ({ id }) => toggleTask(id),
+    newspecial: () => specialForm(),
+    editspecial: ({ id }) => { const sp = S.specials.find((x) => x.id === id); if (sp) specialForm(sp); },
     movetoday: ({ id }) => {
       const x = S.tasks.find((y) => y.id === id); if (!x) return;
       const prev = x.date;
@@ -4187,15 +4428,16 @@
     },
     mood: ({ i }) => { const d = ymd(); S.journal[d] = { ...(S.journal[d] || { text: '' }), mood: Number(i) }; save(); render(); sfx.pop(); },
     theme: ({ k }) => { S.settings.theme = k; applyTheme(); save(); render(); },
-    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); if (IS_NATIVE) { NATIVE.setChannels(nativeNames()); planNative(true); } },
+    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); if (IS_NATIVE) { NATIVE.setChannels(nativeNames()); planNative(true); notesWatch(); } },
     sfx: () => { S.settings.sfx = !S.settings.sfx; save(); if (S.settings.sfx) { ensureAudio(); sfx.pop(); } render(); },
     haptics: () => { S.settings.haptics = !S.settings.haptics; save(); haptic(30); render(); },
     enablenotif: async () => { await askNotif(); render(); },
     testnotif: async () => { if (await askNotif()) notify('Bloom 🌸', t('testBody'), 'bloom-test'); },
     pair: () => {
       const v = (($('#spair') || {}).value || '').trim();
-      if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.pair) window.BLOOM_REMOTE.pair(v, applyInbox);
+      if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.pair) window.BLOOM_REMOTE.pair(v, applyInbox, applyTogether);
       else if (v) localStorage.setItem('bloom-space', v); else localStorage.removeItem('bloom-space');
+      notesWatch();
       render();
       if (v) toast('💌 ' + t('pairedOk', { from: fromName() }));
     },
@@ -4377,6 +4619,7 @@
   window.addEventListener('online', () => scheduleBackup(true));
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') { if (S.backup.on) scheduleBackup(true); return; }
+    notesShown();
     loop();
     checkReminders();
     syncJourney();
@@ -4401,7 +4644,8 @@
   applyTheme();
   syncJourney();
   window.BLOOM_APPLY_INBOX = applyInbox;
-  if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.start) { try { window.BLOOM_REMOTE.start(applyInbox); } catch (e) { /* remote unavailable */ } }
+  window.BLOOM_APPLY_TOGETHER = applyTogether;
+  if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.start) { try { window.BLOOM_REMOTE.start(applyInbox, applyTogether); } catch (e) { /* remote unavailable */ } }
   if (S.badgesSeen == null) checkRewards(true);
   quietSave();
   render();
@@ -4416,8 +4660,9 @@
     // Android app: reminders are scheduled with the phone, the widget gets fresh data, taps open the right tab.
     NATIVE.setChannels(nativeNames());
     NATIVE.onAction(nativeAction);
-    NATIVE.onResume(() => { applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
-    NATIVE.onPause(() => { planNative(true); if (S.backup.on) scheduleBackup(true); });
+    NATIVE.onResume(() => { nativeHidden = false; notesShown(); applyNativeActions(); refreshNativeState().then(() => planNative(true)); setTimeout(() => checkUpdate(false), 1500); });
+    NATIVE.onPause(() => { nativeHidden = true; planNative(true); if (S.backup.on) scheduleBackup(true); });
+    notesWatch();
     applyNativeActions();
     refreshNativeState().then(() => planNative(true));
     setTimeout(() => checkUpdate(false), 4000);
@@ -4426,5 +4671,5 @@
   checkReminders();
   setInterval(loop, 1000);
   setInterval(slowLoop, 20000);
-  if (IS_BETA) window.__bloomTest = { parseQuick, state: () => S, weekStats, encryptState, decryptDoc, newBackupCode, applyInbox, surpriseProgress };
+  if (IS_BETA) window.__bloomTest = { parseQuick, state: () => S, weekStats, encryptState, decryptDoc, newBackupCode, applyInbox, applyTogether, pushTogether, surpriseProgress };
 })();

@@ -1,13 +1,15 @@
   /* ---------- notes, tasks and surprise boxes from Yağız ---------- */
-  // Items arrive through window.BLOOM_REMOTE (remote.js): { id, type: 'note' | 'task' | 'surprise', text, date?, time?, cond?, from?, at }
+  // Items arrive through window.BLOOM_REMOTE (remote.js): { id, type: 'note' | 'task' | 'surprise' | 'special', text, date?, time?,
+  // cond?, yearly?, emoji?, from?, at }. Type 'together' (a habit shared with Yağız) is handled by applyTogether (07-together.js).
   const fromName = () => (window.BLOOM_REMOTE && window.BLOOM_REMOTE.fromName) || (window.BLOOM_FIREBASE_CONFIG && window.BLOOM_FIREBASE_CONFIG.fromName) || 'Yağız';
   const SURPRISE_KINDS = ['date', 'streak', 'focus', 'tasks'];
 
   function applyInbox(items, quiet) {
-    let changed = false, newNote = null, newTask = null, newGift = null;
+    let changed = false, newNote = null, newTask = null, newGift = null, newSpecial = null;
     (items || []).forEach((it) => {
       if (!it || !it.id || S.inboxSeen[it.id]) return;
-      if (!['task', 'note', 'surprise'].includes(it.type)) return;
+      if (!['task', 'note', 'surprise', 'special'].includes(it.type)) return;
+      if (it.type === 'special' && !isYmd(it.date)) return;
       S.inboxSeen[it.id] = Date.now();
       changed = true;
       const from = String(it.from || fromName()).slice(0, 30);
@@ -16,6 +18,11 @@
         const time = isHm(it.time) ? it.time : '';
         S.tasks.push({ id: 'r-' + it.id, title: String(it.text || '').slice(0, 120), date: isYmd(it.date) ? it.date : ymd(), time, priority: 1, remind: !!time, done: false, sub: [], from });
         newTask = it;
+      } else if (it.type === 'special') {
+        const title = String(it.text || '').slice(0, 60);
+        const emoji = SPECIAL_EMOJI.includes(it.emoji) ? it.emoji : specialEmojiFor(title);
+        S.specials.push({ id: 'r-' + it.id, title, date: it.date, yearly: !!it.yearly, emoji, created: at, from });
+        newSpecial = it;
       } else if (it.type === 'surprise') {
         const c = it.cond || {};
         const k = SURPRISE_KINDS.includes(c.k) ? c.k : 'date';
@@ -30,21 +37,23 @@
         newNote = it;
       }
     });
-    if (!changed) return;
-    S.inbox = S.inbox.slice(0, 60);
-    save();
-    render();
-    if (quiet) return;
-    if (newGift) {
-      const m = t('giftNew', { from: newGift.from || fromName() });
-      toast(m); notify(m, t('giftNewBody'), 'bloom-gift'); confetti(50); sfx.chime();
-    } else if (newNote) {
-      const m = t('fromNew', { from: newNote.from || fromName() });
-      toast(m); notify(m, String(newNote.text || '').slice(0, 120), 'bloom-from'); confetti(60); sfx.chime();
-    } else if (newTask) {
-      const m = t('fromTask', { from: newTask.from || fromName() });
-      toast(m); notify(m, String(newTask.text || ''), 'bloom-from'); sfx.pop();
+    if (changed) {
+      S.inbox = S.inbox.slice(0, 60);
+      save();
+      render();
     }
+    if (changed && !quiet) {
+      if (newGift) {
+        announce(t('giftNew', { from: newGift.from || fromName() }), t('giftNewBody'), 'bloom-gift'); confetti(50); sfx.chime();
+      } else if (newNote) {
+        announce(t('fromNew', { from: newNote.from || fromName() }), String(newNote.text || '').slice(0, 120), 'bloom-from'); confetti(60); sfx.chime();
+      } else if (newTask) {
+        announce(t('fromTask', { from: newTask.from || fromName() }), String(newTask.text || ''), 'bloom-from'); sfx.pop();
+      } else if (newSpecial) {
+        announce(t('fromSpecial', { from: newSpecial.from || fromName() }), String(newSpecial.text || ''), 'bloom-from'); sfx.pop();
+      }
+    }
+    notesSeen(items);
   }
 
   function fromCard() {

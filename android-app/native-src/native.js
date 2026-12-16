@@ -14,6 +14,7 @@ const REPO = 'Makaveli20/dilara-bloom';
 // Channel settings (sound, importance) can't change once created, so a new sound needs a new id.
 const CH_REMIND = 'bloom-reminders-1';
 const CH_TIMER = 'bloom-timer-1';
+const CH_NOTES = 'bloom-notes-1'; // Yağız's notes while the app is closed (BloomNotesWorker.java posts on it)
 const ICON = { smallIcon: 'ic_stat_bloom', iconColor: '#D9568E' };
 const TIMER_ID = 42;
 const SENT_KEY = 'bloom-native-sched'; // what was last handed to the phone: id -> signature
@@ -110,6 +111,7 @@ if (Capacitor.isNativePlatform()) {
         }),
         LocalNotifications.createChannel({ id: CH_REMIND, name: names.rem, description: names.remDesc || '', importance: 4, visibility: 1, vibration: true, lights: true, lightColor: '#E889B0', sound: 'bloom_chime.wav' }),
         LocalNotifications.createChannel({ id: CH_TIMER, name: names.timer, importance: 4, visibility: 1, vibration: true, sound: 'bloom_timer.wav' }),
+        ...(names.notes ? [LocalNotifications.createChannel({ id: CH_NOTES, name: names.notes, description: names.notesDesc || '', importance: 4, visibility: 1, vibration: true, lights: true, lightColor: '#E889B0', sound: 'bloom_chime.wav' })] : []),
       ]).catch(() => undefined);
       return channelsReady;
     },
@@ -150,6 +152,9 @@ if (Capacitor.isNativePlatform()) {
       try { return (await Bloom.snoozes()).snoozes || []; } catch (e) { return []; }
     },
     dropSnoozes: (ids) => quiet(Bloom.dropSnoozes({ ids })),
+    // Yağız's notes while Bloom is closed: { space, project, strings, lastAt?, kick? } (BloomNotesWorker.java)
+    watchNotes: (opts) => quiet(channelsReady.then(() => Bloom.watchNotes(opts))),
+    unwatchNotes: () => quiet(Bloom.unwatchNotes()),
     onResume: (cb) => quiet(App.addListener('resume', cb)),
     onPause: (cb) => quiet(App.addListener('pause', cb)),
 

@@ -597,6 +597,14 @@ button.mname:active { background: var(--bg2); }
 .ncolor.on::before { box-shadow: inset 0 0 0 2.5px var(--accent); }
 .qa-seg { margin-bottom: 2px; }
 
+/* special days: a slim countdown row on Today and in the list */
+.specialrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; color: var(--ink); }
+.specialrow.on { background: var(--hero); box-shadow: var(--shadow-lg); }
+.sp-emoji { font-size: 28px; line-height: 1; flex: none; }
+.specialrow.on .sp-emoji { animation: wiggle 1.2s ease 2; }
+.sp-t { font-weight: 800; font-size: 15px; }
+.sp-pick { grid-template-columns: repeat(5, 1fr); }
+
 /* assistant: a short chat inside the + sheet; her messages right (pink), Bloom's left (card), saved things as mint chips */
 .ai-chat { display: flex; flex-direction: column; gap: 8px; min-height: 200px; max-height: min(50dvh, 440px); overflow-y: auto; overscroll-behavior: contain; padding: 6px 2px 8px; }
 .bub { max-width: 86%; padding: 10px 13px; border-radius: 18px; font-size: 14.5px; font-weight: 600; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; animation: fade .22s ease; }
@@ -666,3 +674,8 @@ textarea.inp.ai-box { flex: 1; min-height: 48px; resize: none; line-height: 1.4;
 .wm-bar i { display: block; height: 100%; background: var(--pink); border-radius: 4px; }
 .wm-list { color: var(--muted); font-size: 12.5px; padding: 2px 50px 0 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .wm-add { position: absolute; right: 12px; bottom: 12px; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 26px; font-weight: 800; line-height: 1; }
+
+/* habits together with Yağız */
+.meta .tg { white-space: nowrap; color: var(--muted); }
+.meta .tg.on { color: var(--pink-d); }
+.tg-note { margin: -4px 0 6px; padding: 8px 12px; border-radius: 12px; background: var(--bg2); }

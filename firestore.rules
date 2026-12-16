@@ -1,13 +1,15 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Notes and tasks for Dilara. Anyone who knows the space code can read them;
-    // only Yağız's account can create or delete; Dilara's app may only set the "heart" field.
+    // Notes, tasks, surprises, special days and together habits for Dilara. Anyone who knows the space code can
+    // read them; only Yağız's account can create or delete; Dilara's app may only set "heart" (a heart back) and
+    // "her" (her days on a habit they do together: a small map of dates).
     match /spaces/{space}/items/{id} {
       allow get, list: if true;
       allow create, delete: if request.auth != null && request.auth.token.email == 'BURAYA_EPOSTANI_YAZ';
       allow update: if (request.auth != null && request.auth.token.email == 'BURAYA_EPOSTANI_YAZ')
-        || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heart']);
+        || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['heart', 'her'])
+          && (!('her' in request.resource.data) || (request.resource.data.her is map && request.resource.data.her.size() <= 62)));
     }
     // Bloom v2 cloud backup. The app encrypts everything on the phone (AES-GCM, key from the backup code)
     // before upload, so a stored document is unreadable without that code. The document id is derived from

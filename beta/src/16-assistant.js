@@ -140,9 +140,9 @@
     if (a.type === 'special') {
       const title = clipTxt(a.title, 60);
       if (!title || !isYmd(a.date) || S.specials.some((x) => x.date === a.date && sameText(x.title, title))) return null;
-      const x = { id: uid(), title, date: a.date, yearly: !!a.yearly, created: Date.now() };
+      const x = { id: uid(), title, date: a.date, yearly: !!a.yearly, emoji: specialEmojiFor(title), created: Date.now() };
       S.specials.push(x);
-      return { k: 'special', id: x.id, icon: '🎉', label: `${title} · ${short(specialNext(x) || x.date)}` };
+      return { k: 'special', id: x.id, icon: x.emoji, label: `${title} · ${short(specialNext(x) || x.date)}` };
     }
     return null;
   }

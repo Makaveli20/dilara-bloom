@@ -141,6 +141,7 @@
     if (!compact) meta.push(`<span>${ROUTINE_EMOJI[h.routine]} ${t(h.routine)}</span>`);
     if (h.minutes) meta.push(`<span>⏱ ${esc(fmtMins(h.minutes))}</span>`);
     if (counted) meta.push(`<span>🎯 ${h.target}${h.unit ? ' ' + esc(h.unit) : ''}</span>`);
+    if (h.together) meta.push(togetherMeta(h, d));
     let control = '';
     if (isDue(h, d)) {
       control = counted && !on
@@ -230,6 +231,7 @@
       </header>
       ${updateCard()}
       ${fromCard()}
+      ${specialCard()}
       ${surpriseRows()}
       ${summaryTeaser()}
       ${examGlance()}

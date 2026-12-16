@@ -20,14 +20,55 @@ import org.json.JSONObject;
 
 /**
  * Small native bridge for the web app: feeds the home screen widgets, opens the right system settings pages,
- * hands over the taps on reminder buttons made while the app was closed (BloomActionReceiver), and tells the page
- * when it was opened from a widget or from "Share" in another app (event "action": today, school, focus,
- * newtask, or share with its text).
+ * hands over the taps on reminder buttons made while the app was closed (BloomActionReceiver), sets up the
+ * background check for Yağız's notes (BloomNotesWorker), and tells the page when it was opened from a widget or
+ * from "Share" in another app (event "action": today, school, focus, newtask, or share with its text).
  */
 @CapacitorPlugin(name = "Bloom")
 public class BloomPlugin extends Plugin {
 
     static final String EXTRA_ACTION = "bloom_action";
+    /** Bloom is on screen (the notes check then leaves new notes to the app). */
+    static volatile boolean inForeground = false;
+
+    @Override
+    protected void handleOnResume() {
+        super.handleOnResume();
+        inForeground = true;
+    }
+
+    @Override
+    protected void handleOnPause() {
+        super.handleOnPause();
+        inForeground = false;
+    }
+
+    /**
+     * Notes from Yağız while the app is closed: { space, project, strings: { note, task, surprise, surpriseBody,
+     * special, together, channel }, lastAt?: the newest item the app has shown, kick?: check right away }.
+     */
+    @PluginMethod
+    public void watchNotes(PluginCall call) {
+        String space = call.getString("space");
+        String project = call.getString("project");
+        if (space == null || space.isEmpty() || project == null || project.isEmpty()) {
+            call.reject("space and project are required");
+            return;
+        }
+        JSObject strings = call.getObject("strings");
+        Double lastAt = call.getDouble("lastAt");
+        Context ctx = getContext();
+        BloomNotesWorker.configure(ctx, space, project, strings == null ? null : strings.toString(), lastAt == null ? 0 : lastAt.longValue());
+        BloomNotesWorker.schedule(ctx, Boolean.TRUE.equals(call.getBoolean("kick", false)));
+        call.resolve();
+    }
+
+    /** Unpaired: no more checks. */
+    @PluginMethod
+    public void unwatchNotes(PluginCall call) {
+        BloomNotesWorker.stop(getContext());
+        call.resolve();
+    }
 
     @PluginMethod
     public void updateWidget(PluginCall call) {

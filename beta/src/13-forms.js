@@ -452,6 +452,7 @@
     const MINS = [0, 1, 2, 5, 10, 15, 20, 30];
     openModal(`
       <h3>${isNew ? t('addHabit') : t('editHabit')} 🌱</h3>
+      ${h.together ? `<p class="small tg-note">👫 ${te('tgFormNote', { from: h.from || fromName() })}</p>` : ''}
       <label class="f" for="hname">${t('habitName')}</label>
       <input class="inp" id="hname" maxlength="60" value="${esc(h.name)}" autocomplete="off" ${isNew ? 'autofocus' : ''}>
       <label class="f">${t('icon')}</label>
@@ -628,7 +629,9 @@
     save(); render();
     if (h.log[d]) {
       const p = dayProgress(d);
-      if (p.total && p.done === p.total) { celebrate('big'); toast(t('allDone')); } else celebrate('small');
+      if (p.total && p.done === p.total) { celebrate('big'); toast(t('allDone')); }
+      else if (h.together && (h.his || {})[d]) { celebrate('big'); toast(t('tgBothToast', { from: h.from || fromName() })); }
+      else celebrate('small');
       checkRewards();
     }
   }

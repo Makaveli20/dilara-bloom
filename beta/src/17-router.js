@@ -137,6 +137,8 @@
     quickadd: () => quickAdd(),
     edittask: ({ id }) => taskForm(id),
     toggletask: ({ id }) => toggleTask(id),
+    newspecial: () => specialForm(),
+    editspecial: ({ id }) => { const sp = S.specials.find((x) => x.id === id); if (sp) specialForm(sp); },
     movetoday: ({ id }) => {
       const x = S.tasks.find((y) => y.id === id); if (!x) return;
       const prev = x.date;
@@ -284,15 +286,16 @@
     },
     mood: ({ i }) => { const d = ymd(); S.journal[d] = { ...(S.journal[d] || { text: '' }), mood: Number(i) }; save(); render(); sfx.pop(); },
     theme: ({ k }) => { S.settings.theme = k; applyTheme(); save(); render(); },
-    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); if (IS_NATIVE) { NATIVE.setChannels(nativeNames()); planNative(true); } },
+    lang: ({ l }) => { onbCollectIfOpen(); S.settings.lang = l; save(); render(); if (IS_NATIVE) { NATIVE.setChannels(nativeNames()); planNative(true); notesWatch(); } },
     sfx: () => { S.settings.sfx = !S.settings.sfx; save(); if (S.settings.sfx) { ensureAudio(); sfx.pop(); } render(); },
     haptics: () => { S.settings.haptics = !S.settings.haptics; save(); haptic(30); render(); },
     enablenotif: async () => { await askNotif(); render(); },
     testnotif: async () => { if (await askNotif()) notify('Bloom 🌸', t('testBody'), 'bloom-test'); },
     pair: () => {
       const v = (($('#spair') || {}).value || '').trim();
-      if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.pair) window.BLOOM_REMOTE.pair(v, applyInbox);
+      if (window.BLOOM_REMOTE && window.BLOOM_REMOTE.pair) window.BLOOM_REMOTE.pair(v, applyInbox, applyTogether);
       else if (v) localStorage.setItem('bloom-space', v); else localStorage.removeItem('bloom-space');
+      notesWatch();
       render();
       if (v) toast('💌 ' + t('pairedOk', { from: fromName() }));
     },

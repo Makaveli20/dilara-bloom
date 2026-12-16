@@ -158,7 +158,7 @@
     checkRewards();
     toast(t('doneFromNotif', { n }));
   }
-  const nativeNames = () => ({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer'), done: t('actDone'), snooze: t('actSnooze') });
+  const nativeNames = () => ({ rem: t('chReminders'), remDesc: t('chRemindersDesc'), timer: t('chTimer'), done: t('actDone'), snooze: t('actSnooze'), notes: t('chNotes', { from: fromName() }), notesDesc: t('chNotesDesc', { from: fromName() }) });
   // What the home screen widget shows: a week of days, so it stays right after midnight without opening the app.
   function widgetPayload() {
     const today = ymd(), days = {};
