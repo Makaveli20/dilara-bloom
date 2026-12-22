@@ -64,13 +64,12 @@
       else if (now >= en) past = true;
       else if ((classesOn(d).find((x) => hmToMin(x.start) > now) || {}).id === c.id) badge = `<span class="next-badge">${st - now <= 60 ? t('inMin', { n: st - now }) : t('nextLbl')}</span>`;
     }
-    const where = [c.c.room, act === 'edit' ? c.c.teacher : ''].filter(Boolean).map(esc).join(' · ');
     const attend = mode === 'live' && isToday ? (now >= st ? attButton(c, d) : '<span class="att-ph" aria-hidden="true"></span>') : '';
     const open = act === 'edit' ? `data-act="editcourse" data-id="${c.c.id}"` : 'data-act="go" data-tab="school"';
     return `<div class="class-row ${mode === 'mini' ? 'mini' : ''} ${past ? 'past' : ''}">
       <span class="class-time">${c.start}${mode === 'mini' ? '' : `<small>${c.end}</small>`}</span>
       <span class="cbar" style="background:${esc(c.c.color)}" aria-hidden="true"></span>
-      <button class="grow class-main" ${open}><span class="class-name">${esc(c.c.name)}</span>${badge}${where ? `<span class="tiny block">${where}</span>` : ''}</button>
+      <button class="grow class-main" ${open}><span class="class-name">${esc(c.c.name)}</span>${badge}</button>
       ${attend}</div>`;
   }
   function nextClassDay(from) {

@@ -8,15 +8,6 @@
     if (n === 0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
     return n === -1 ? t('yesterday') : fmtDate(day, { day: 'numeric', month: 'short' });
   }
-  // A short first line followed by more text becomes the title.
-  function makeNote(text, course, extra) {
-    const lines = String(text || '').trim().split('\n');
-    const title = lines.length > 1 && lines[0].trim().length <= 60 ? lines.shift().trim() : '';
-    const now = Date.now();
-    const n = { id: uid(), title, body: lines.join('\n').trim().slice(0, 5000), color: '', pinned: false, course: course || '', created: now, updated: now, ...(extra || {}) };
-    S.notes.unshift(n);
-    return n;
-  }
   function notesFiltered() {
     const q = lc((ui.noteQ || '').trim());
     return S.notes.filter((n) => (!ui.noteCourse || n.course === ui.noteCourse) && (!q || lc(`${n.title || ''}\n${n.body || ''}`).includes(q)))
@@ -35,20 +26,6 @@
     const list = notesFiltered();
     if (!list.length) return `<div class="empty small-empty">${t('noNotesFound')}</div>`;
     return `<div class="notegrid">${list.map(noteCard).join('')}</div>`;
-  }
-  function viewNotes() {
-    const head = subHead(t('notes') + ' 📝');
-    if (!S.notes.length) { ui.noteQ = ''; ui.noteCourse = ''; return head + emptyState('📝', t('noNotes'), 'newnote', t('addNote')); }
-    const courses = S.courses.filter((c) => S.notes.some((n) => n.course === c.id));
-    if (ui.noteCourse && !courses.some((c) => c.id === ui.noteCourse)) ui.noteCourse = '';
-    const searchable = S.notes.length >= 6;
-    if (!searchable) ui.noteQ = '';
-    const search = searchable ? `<input class="inp" id="nsearch" type="search" enterkeyhint="search" autocomplete="off" value="${esc(ui.noteQ || '')}" placeholder="🔍 ${t('searchNotes')}" aria-label="${t('searchNotes')}">` : '';
-    const chips = courses.length ? `<div class="chips ${searchable ? 'mt-s' : ''}" role="group" aria-label="${t('noteCourse')}">
-      <button type="button" class="chip ${ui.noteCourse ? '' : 'on'}" data-act="notecourse" data-id="" aria-pressed="${!ui.noteCourse}">${t('notesAll')}</button>
-      ${courses.map((c) => `<button type="button" class="chip ${ui.noteCourse === c.id ? 'on' : ''}" data-act="notecourse" data-id="${c.id}" aria-pressed="${ui.noteCourse === c.id}"><span class="cdot sm" style="background:${esc(c.color)}" aria-hidden="true"></span>${esc(c.name)}</button>`).join('')}</div>` : '';
-    return `${head}${search}${chips}<div id="notelist" class="${search || chips ? 'mt' : ''}">${notesListHtml()}</div>
-      <button class="fab" data-act="newnote" aria-label="${t('addNote')}">＋</button>`;
   }
   function courseChips(id, selected) {
     return S.courses.length ? `<div class="chips" id="${id}" role="group" aria-label="${t('noteCourse')}">${S.courses.map((c) => `<button type="button" class="chip ${selected === c.id ? 'on' : ''}" data-id="${c.id}" aria-pressed="${selected === c.id}"><span class="cdot sm" style="background:${esc(c.color)}" aria-hidden="true"></span>${esc(c.name)}</button>`).join('')}</div>` : '';

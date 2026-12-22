@@ -243,40 +243,24 @@
     S.tasks.push({ id: uid(), title, date: v.date, time: v.time, priority: v.priority, remind: v.remind, done: false, sub: v.sub || [] });
     return v.date;
   }
-  // The + sheet: a task (the default) or a note, picked with the tabs on top. Text she typed moves along when she switches.
+  // The + sheet adds a task. Tabs on top appear only when the assistant is set up (task / assistant).
+  // Note-taking was taken out on Yağız's ask (Dec 2026); saved notes stay in her data, just hidden.
   function qaModes(mode) {
-    const modes = [['task', '✏️ ' + t('qaTask')], ['note', '📝 ' + t('qaNote')]];
+    const modes = [['task', '✏️ ' + t('qaTask')]];
     if (aiReady()) modes.push(['ai', '✨ ' + t('qaAi')]);
+    if (modes.length < 2) return '';
     return `<div class="seg qa-seg" role="tablist" aria-label="${t('qaWhat')}">${modes.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === mode}" class="${k === mode ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`;
   }
   function bindQaModes(el, text) {
+    if (!$('.qa-seg', el)) return;
     $('.qa-seg', el).addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (b && !b.classList.contains('on')) { S.hints.qaMode = b.dataset.m; save(); quickAdd(b.dataset.m, text()); }
     });
   }
-  function quickNote(carry) {
-    let course = '';
-    openModal(`${qaModes('note')}
-      <textarea class="inp mt" id="qnote" rows="5" maxlength="5000" placeholder="${t('qaNotePh')}" aria-label="${t('qaNote')}" autofocus>${esc(carry || '')}</textarea>
-      ${S.courses.length ? `<label class="f">${t('noteCourse')}</label>${courseChips('qncourse', '')}` : ''}
-      <div class="err" id="qnerr" role="alert"></div>
-      <div class="actions"><button class="btn soft" data-act="close">${t('cancel')}</button><button class="btn" id="qnsave">${t('save')}</button></div>`, (el) => {
-      const box = $('#qnote', el);
-      bindQaModes(el, () => box.value);
-      bindCourseChips($('#qncourse', el), (id) => { course = id; });
-      $('#qnsave', el).addEventListener('click', () => {
-        if (!box.value.trim()) { $('#qnerr', el).textContent = t('errNote'); box.focus(); return; }
-        const n = makeNote(box.value, course);
-        save(); closeModal(); sfx.pop(); render();
-        toast(t('noteSaved'), { label: t('open'), fn: () => openNote(n.id) });
-      });
-    }, { label: t('qaNote') });
-  }
   // With no mode given, the sheet opens on the tab she used last.
   function quickAdd(mode, carry) {
     mode = mode || S.hints.qaMode || 'task';
-    if (mode === 'note') return quickNote(carry);
     if (mode === 'ai' && aiReady()) return assistantSheet(carry);
     const base = ui.date;
     const ignore = new Set();

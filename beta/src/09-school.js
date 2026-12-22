@@ -40,7 +40,7 @@
         const left = c.limit - a.n;
         attPill = `<span class="pill ${left <= 0 ? 'hot' : left <= 1 ? 'warm' : 'soft'}">${left <= 0 ? t('absOver') : t('absLeft', { n: left })}</span>`;
       }
-      const info = [mins ? t('perWeek', { t: fmtMins(mins) }) : t('noTimesYet'), c.room, c.teacher].filter(Boolean).map(esc).join(' · ');
+      const info = [mins ? t('perWeek', { t: fmtMins(mins) }) : t('noTimesYet')].filter(Boolean).map(esc).join(' · ');
       return `<button class="card course-card" data-act="editcourse" data-id="${c.id}">
         <span class="row"><span class="cdot" style="background:${esc(c.color)}" aria-hidden="true"></span><span class="grow card-t ellipsis">${esc(c.name)}</span>${attPill}</span>
         <span class="small block mt-s">${info}</span>
@@ -144,10 +144,6 @@
       <div id="cslots">${slots.map(slotRowHtml).join('')}</div>
       <button type="button" class="detail-toggle" id="caddslot">＋ ${t('addSlot')}</button>
       <div class="row">
-        <div class="grow"><label class="f" for="croom">${t('room')}</label><input class="inp" id="croom" maxlength="30" value="${esc(c.room || '')}" placeholder="${t('roomPh')}"></div>
-        <div class="grow"><label class="f" for="cteacher">${t('teacher')}</label><input class="inp" id="cteacher" maxlength="40" value="${esc(c.teacher || '')}"></div>
-      </div>
-      <div class="row">
         <div class="grow"><label class="f" for="climit">${t('absLimit')}</label><input class="inp" id="climit" type="number" inputmode="numeric" min="0" max="99" value="${c.limit || ''}" placeholder="—"></div>
         <div class="grow"><label class="f" for="cgoal">${t('weeklyGoalH')}</label><input class="inp" id="cgoal" type="number" inputmode="decimal" min="0" max="80" step="0.5" value="${c.goal ? +(c.goal / 60).toFixed(1) : ''}" placeholder="—"></div>
       </div>
@@ -200,7 +196,7 @@
         const bad = rows.find((s) => !isHm(s.start) || !isHm(s.end) || s.end <= s.start);
         if (bad) { err(t('errSlot')); return; }
         const data = {
-          name, color, room: $('#croom', el).value.trim(), teacher: $('#cteacher', el).value.trim(),
+          name, color, room: '', teacher: '',
           limit: clamp(Math.round(Number($('#climit', el).value) || 0), 0, 99),
           goal: Math.round(clamp(Number(String($('#cgoal', el).value).replace(',', '.')) || 0, 0, 80) * 60),
           target: clamp(Math.round(Number($('#ctarget', el).value) || 0), 0, 100),

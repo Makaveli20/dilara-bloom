@@ -165,7 +165,7 @@
     S.onboarded = true;
     const C = (name, color, room, teacher, slots, limit, goal) => {
       const id = uid();
-      S.courses.push({ id, name, color, room, teacher, limit, goal });
+      S.courses.push({ id, name, color, room: '', teacher: '', limit, goal });
       slots.forEach(([day, start, end]) => S.slots.push({ id: uid(), course: id, day, start, end }));
       return id;
     };
@@ -187,10 +187,6 @@
     X(kim.name, 'midterm', d(-18), { grade: '74', weight: 40 });
     X(kim.name, 'final', d(24), { weight: 60 });
     X('Edebiyat', 'quiz', d(-6), { time: '09:00', place: 'A12', grade: '92' });
-    const N = (title, body, extra) => S.notes.push({ id: uid(), title, body, color: '', pinned: false, course: '', created: Date.now(), updated: Date.now(), ...extra });
-    N('Kitap listesi', 'Küçük Prens\nSimyacı\nKürk Mantolu Madonna', { color: 'lav', pinned: true, course: S.courses[3].id });
-    N('Fizik formülleri', 'F = m·a\nv = x / t\nE = m·c²', { course: fiz.id, updated: Date.now() - 86400000 });
-    N('Doğum günü fikirleri', 'kolye? fotoğraf albümü?', { color: 'pink', updated: Date.now() - 3 * 86400000 });
     for (let i = 1; i <= 10; i++) { const dd = d(-i); classesOn(dd).forEach((c) => { S.att[attKey(dd, c.id)] = i === 4 && c.c.name === 'Fizik' ? 'n' : 'y'; }); }
     const H = (name, emoji, routine, extra) => { const h = { id: uid(), name, emoji, routine, days: [0, 1, 2, 3, 4, 5, 6], log: {}, created: d(-14), minutes: 0, target: 1, ...extra }; S.habits.push(h); return h; };
     const water = H('Su iç', '💧', 'any', { target: 8, unit: 'bardak' });

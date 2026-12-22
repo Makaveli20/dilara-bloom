@@ -16,7 +16,7 @@
   const isStandalone = () => IS_NATIVE || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   function viewMe() {
     const map = { wardrobe: viewWardrobe, calendar: viewCalendar, summary: viewSummary, journal: viewJournal, breathe: viewBreathe, journeys: viewJourneys,
-      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget, notes: viewNotes,
+      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget,
       specials: viewSpecials };
     if (ui.me && map[ui.me]) return map[ui.me]();
     const today = ymd(), month = today.slice(0, 7);
@@ -25,7 +25,6 @@
     const info = journeyInfo();
     const sp = specialsUpcoming()[0];
     const tiles = [
-      ['notes', '📝', t('notes'), S.notes.length ? t('notesN', { n: S.notes.length }) : t('notesSub')],
       ['specials', '🎉', t('specials'), sp ? `${sp.x.emoji || '🎉'} ${sp.x.title} · ${specialLeft(sp.n)}` : t('specialsSub')],
       ['calendar', '📅', t('stickerCal'), t('stickersMonth', { n: stickers })],
       ['summary', '🎀', t('weeklySummary'), t('weeklySummarySub')],

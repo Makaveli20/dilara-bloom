@@ -1486,13 +1486,12 @@
       else if (now >= en) past = true;
       else if ((classesOn(d).find((x) => hmToMin(x.start) > now) || {}).id === c.id) badge = `<span class="next-badge">${st - now <= 60 ? t('inMin', { n: st - now }) : t('nextLbl')}</span>`;
     }
-    const where = [c.c.room, act === 'edit' ? c.c.teacher : ''].filter(Boolean).map(esc).join(' · ');
     const attend = mode === 'live' && isToday ? (now >= st ? attButton(c, d) : '<span class="att-ph" aria-hidden="true"></span>') : '';
     const open = act === 'edit' ? `data-act="editcourse" data-id="${c.c.id}"` : 'data-act="go" data-tab="school"';
     return `<div class="class-row ${mode === 'mini' ? 'mini' : ''} ${past ? 'past' : ''}">
       <span class="class-time">${c.start}${mode === 'mini' ? '' : `<small>${c.end}</small>`}</span>
       <span class="cbar" style="background:${esc(c.c.color)}" aria-hidden="true"></span>
-      <button class="grow class-main" ${open}><span class="class-name">${esc(c.c.name)}</span>${badge}${where ? `<span class="tiny block">${where}</span>` : ''}</button>
+      <button class="grow class-main" ${open}><span class="class-name">${esc(c.c.name)}</span>${badge}</button>
       ${attend}</div>`;
   }
   function nextClassDay(from) {
@@ -1719,7 +1718,7 @@
         const left = c.limit - a.n;
         attPill = `<span class="pill ${left <= 0 ? 'hot' : left <= 1 ? 'warm' : 'soft'}">${left <= 0 ? t('absOver') : t('absLeft', { n: left })}</span>`;
       }
-      const info = [mins ? t('perWeek', { t: fmtMins(mins) }) : t('noTimesYet'), c.room, c.teacher].filter(Boolean).map(esc).join(' · ');
+      const info = [mins ? t('perWeek', { t: fmtMins(mins) }) : t('noTimesYet')].filter(Boolean).map(esc).join(' · ');
       return `<button class="card course-card" data-act="editcourse" data-id="${c.id}">
         <span class="row"><span class="cdot" style="background:${esc(c.color)}" aria-hidden="true"></span><span class="grow card-t ellipsis">${esc(c.name)}</span>${attPill}</span>
         <span class="small block mt-s">${info}</span>
@@ -1823,10 +1822,6 @@
       <div id="cslots">${slots.map(slotRowHtml).join('')}</div>
       <button type="button" class="detail-toggle" id="caddslot">＋ ${t('addSlot')}</button>
       <div class="row">
-        <div class="grow"><label class="f" for="croom">${t('room')}</label><input class="inp" id="croom" maxlength="30" value="${esc(c.room || '')}" placeholder="${t('roomPh')}"></div>
-        <div class="grow"><label class="f" for="cteacher">${t('teacher')}</label><input class="inp" id="cteacher" maxlength="40" value="${esc(c.teacher || '')}"></div>
-      </div>
-      <div class="row">
         <div class="grow"><label class="f" for="climit">${t('absLimit')}</label><input class="inp" id="climit" type="number" inputmode="numeric" min="0" max="99" value="${c.limit || ''}" placeholder="—"></div>
         <div class="grow"><label class="f" for="cgoal">${t('weeklyGoalH')}</label><input class="inp" id="cgoal" type="number" inputmode="decimal" min="0" max="80" step="0.5" value="${c.goal ? +(c.goal / 60).toFixed(1) : ''}" placeholder="—"></div>
       </div>
@@ -1879,7 +1874,7 @@
         const bad = rows.find((s) => !isHm(s.start) || !isHm(s.end) || s.end <= s.start);
         if (bad) { err(t('errSlot')); return; }
         const data = {
-          name, color, room: $('#croom', el).value.trim(), teacher: $('#cteacher', el).value.trim(),
+          name, color, room: '', teacher: '',
           limit: clamp(Math.round(Number($('#climit', el).value) || 0), 0, 99),
           goal: Math.round(clamp(Number(String($('#cgoal', el).value).replace(',', '.')) || 0, 0, 80) * 60),
           target: clamp(Math.round(Number($('#ctarget', el).value) || 0), 0, 100),
@@ -2246,7 +2241,7 @@
   const isStandalone = () => IS_NATIVE || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
   function viewMe() {
     const map = { wardrobe: viewWardrobe, calendar: viewCalendar, summary: viewSummary, journal: viewJournal, breathe: viewBreathe, journeys: viewJourneys,
-      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget, notes: viewNotes,
+      challenges: viewChallenges, badges: viewBadges, stats: viewStats, settings: viewSettings, install: viewInstall, widget: viewWidget,
       specials: viewSpecials };
     if (ui.me && map[ui.me]) return map[ui.me]();
     const today = ymd(), month = today.slice(0, 7);
@@ -2255,7 +2250,6 @@
     const info = journeyInfo();
     const sp = specialsUpcoming()[0];
     const tiles = [
-      ['notes', '📝', t('notes'), S.notes.length ? t('notesN', { n: S.notes.length }) : t('notesSub')],
       ['specials', '🎉', t('specials'), sp ? `${sp.x.emoji || '🎉'} ${sp.x.title} · ${specialLeft(sp.n)}` : t('specialsSub')],
       ['calendar', '📅', t('stickerCal'), t('stickersMonth', { n: stickers })],
       ['summary', '🎀', t('weeklySummary'), t('weeklySummarySub')],
@@ -2679,15 +2673,6 @@
     if (n === 0) return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
     return n === -1 ? t('yesterday') : fmtDate(day, { day: 'numeric', month: 'short' });
   }
-  // A short first line followed by more text becomes the title.
-  function makeNote(text, course, extra) {
-    const lines = String(text || '').trim().split('\n');
-    const title = lines.length > 1 && lines[0].trim().length <= 60 ? lines.shift().trim() : '';
-    const now = Date.now();
-    const n = { id: uid(), title, body: lines.join('\n').trim().slice(0, 5000), color: '', pinned: false, course: course || '', created: now, updated: now, ...(extra || {}) };
-    S.notes.unshift(n);
-    return n;
-  }
   function notesFiltered() {
     const q = lc((ui.noteQ || '').trim());
     return S.notes.filter((n) => (!ui.noteCourse || n.course === ui.noteCourse) && (!q || lc(`${n.title || ''}\n${n.body || ''}`).includes(q)))
@@ -2706,20 +2691,6 @@
     const list = notesFiltered();
     if (!list.length) return `<div class="empty small-empty">${t('noNotesFound')}</div>`;
     return `<div class="notegrid">${list.map(noteCard).join('')}</div>`;
-  }
-  function viewNotes() {
-    const head = subHead(t('notes') + ' 📝');
-    if (!S.notes.length) { ui.noteQ = ''; ui.noteCourse = ''; return head + emptyState('📝', t('noNotes'), 'newnote', t('addNote')); }
-    const courses = S.courses.filter((c) => S.notes.some((n) => n.course === c.id));
-    if (ui.noteCourse && !courses.some((c) => c.id === ui.noteCourse)) ui.noteCourse = '';
-    const searchable = S.notes.length >= 6;
-    if (!searchable) ui.noteQ = '';
-    const search = searchable ? `<input class="inp" id="nsearch" type="search" enterkeyhint="search" autocomplete="off" value="${esc(ui.noteQ || '')}" placeholder="🔍 ${t('searchNotes')}" aria-label="${t('searchNotes')}">` : '';
-    const chips = courses.length ? `<div class="chips ${searchable ? 'mt-s' : ''}" role="group" aria-label="${t('noteCourse')}">
-      <button type="button" class="chip ${ui.noteCourse ? '' : 'on'}" data-act="notecourse" data-id="" aria-pressed="${!ui.noteCourse}">${t('notesAll')}</button>
-      ${courses.map((c) => `<button type="button" class="chip ${ui.noteCourse === c.id ? 'on' : ''}" data-act="notecourse" data-id="${c.id}" aria-pressed="${ui.noteCourse === c.id}"><span class="cdot sm" style="background:${esc(c.color)}" aria-hidden="true"></span>${esc(c.name)}</button>`).join('')}</div>` : '';
-    return `${head}${search}${chips}<div id="notelist" class="${search || chips ? 'mt' : ''}">${notesListHtml()}</div>
-      <button class="fab" data-act="newnote" aria-label="${t('addNote')}">＋</button>`;
   }
   function courseChips(id, selected) {
     return S.courses.length ? `<div class="chips" id="${id}" role="group" aria-label="${t('noteCourse')}">${S.courses.map((c) => `<button type="button" class="chip ${selected === c.id ? 'on' : ''}" data-id="${c.id}" aria-pressed="${selected === c.id}"><span class="cdot sm" style="background:${esc(c.color)}" aria-hidden="true"></span>${esc(c.name)}</button>`).join('')}</div>` : '';
@@ -3144,40 +3115,24 @@
     S.tasks.push({ id: uid(), title, date: v.date, time: v.time, priority: v.priority, remind: v.remind, done: false, sub: v.sub || [] });
     return v.date;
   }
-  // The + sheet: a task (the default) or a note, picked with the tabs on top. Text she typed moves along when she switches.
+  // The + sheet adds a task. Tabs on top appear only when the assistant is set up (task / assistant).
+  // Note-taking was taken out on Yağız's ask (Dec 2026); saved notes stay in her data, just hidden.
   function qaModes(mode) {
-    const modes = [['task', '✏️ ' + t('qaTask')], ['note', '📝 ' + t('qaNote')]];
+    const modes = [['task', '✏️ ' + t('qaTask')]];
     if (aiReady()) modes.push(['ai', '✨ ' + t('qaAi')]);
+    if (modes.length < 2) return '';
     return `<div class="seg qa-seg" role="tablist" aria-label="${t('qaWhat')}">${modes.map(([k, l]) => `<button type="button" role="tab" aria-selected="${k === mode}" class="${k === mode ? 'on' : ''}" data-m="${k}">${l}</button>`).join('')}</div>`;
   }
   function bindQaModes(el, text) {
+    if (!$('.qa-seg', el)) return;
     $('.qa-seg', el).addEventListener('click', (ev) => {
       const b = ev.target.closest('button');
       if (b && !b.classList.contains('on')) { S.hints.qaMode = b.dataset.m; save(); quickAdd(b.dataset.m, text()); }
     });
   }
-  function quickNote(carry) {
-    let course = '';
-    openModal(`${qaModes('note')}
-      <textarea class="inp mt" id="qnote" rows="5" maxlength="5000" placeholder="${t('qaNotePh')}" aria-label="${t('qaNote')}" autofocus>${esc(carry || '')}</textarea>
-      ${S.courses.length ? `<label class="f">${t('noteCourse')}</label>${courseChips('qncourse', '')}` : ''}
-      <div class="err" id="qnerr" role="alert"></div>
-      <div class="actions"><button class="btn soft" data-act="close">${t('cancel')}</button><button class="btn" id="qnsave">${t('save')}</button></div>`, (el) => {
-      const box = $('#qnote', el);
-      bindQaModes(el, () => box.value);
-      bindCourseChips($('#qncourse', el), (id) => { course = id; });
-      $('#qnsave', el).addEventListener('click', () => {
-        if (!box.value.trim()) { $('#qnerr', el).textContent = t('errNote'); box.focus(); return; }
-        const n = makeNote(box.value, course);
-        save(); closeModal(); sfx.pop(); render();
-        toast(t('noteSaved'), { label: t('open'), fn: () => openNote(n.id) });
-      });
-    }, { label: t('qaNote') });
-  }
   // With no mode given, the sheet opens on the tab she used last.
   function quickAdd(mode, carry) {
     mode = mode || S.hints.qaMode || 'task';
-    if (mode === 'note') return quickNote(carry);
     if (mode === 'ai' && aiReady()) return assistantSheet(carry);
     const base = ui.date;
     const ignore = new Set();
@@ -3705,7 +3660,7 @@
       });
       if (S.settings.classRemind) classesOn(day).forEach((c) => {
         if (!c.c || !isHm(c.start)) return;
-        out.push({ key: `c-${c.id}-${day}`, at: at(day, c.start) - 10 * 60000, title: t('classSoon', { c: c.c.name, n: 10 }), body: [c.start, c.c.room].filter(Boolean).join(' · '), tab: 'school' });
+        out.push({ key: `c-${c.id}-${day}`, at: at(day, c.start) - 10 * 60000, title: t('classSoon', { c: c.c.name, n: 10 }), body: c.start, tab: 'school' });
       });
       const ms = S.settings.morning !== false && morningSummary(day);
       if (ms) out.push({ key: `m-${day}`, at: at(day, isHm(S.settings.wake) ? S.settings.wake : '08:00'), title: ms[0], body: ms[1], tab: 'today' });
@@ -3799,7 +3754,7 @@
       days[d] = {
         l: date.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }),
         w: date.toLocaleDateString(locale(), { weekday: 'long' }),
-        c: classesOn(d).filter((c) => c.c && isHm(c.start)).map((c) => [c.start, isHm(c.end) ? c.end : minToHm(hmToMin(c.start) + 40), c.c.name, c.c.room || '']),
+        c: classesOn(d).filter((c) => c.c && isHm(c.start)).map((c) => [c.start, isHm(c.end) ? c.end : minToHm(hmToMin(c.start) + 40), c.c.name, '']),
         t: [list.length - open.length, list.length, open.slice(0, 12).map((x) => x.title), open.slice(0, 12).map((x) => x.id)],
       };
     }
@@ -3899,7 +3854,7 @@
     // classes: 10 minutes before, if she turned it on
     if (S.settings.classRemind) classesOn(today).forEach((c) => {
       const key = `c-${c.id}-${today}`, st = hmToMin(c.start);
-      if (!S.notified[key] && nm >= st - 10 && nm < st) fire(key, t('classSoon', { c: c.c.name, n: st - nm }), [c.start, c.c.room].filter(Boolean).join(' · '));
+      if (!S.notified[key] && nm >= st - 10 && nm < st) fire(key, t('classSoon', { c: c.c.name, n: st - nm }), c.start);
     });
     Object.keys(S.notified).forEach((k) => { if (S.notified[k] < addDays(today, -3)) { delete S.notified[k]; changed = true; } });
     if (changed) save();
@@ -4369,7 +4324,7 @@
     S.onboarded = true;
     const C = (name, color, room, teacher, slots, limit, goal) => {
       const id = uid();
-      S.courses.push({ id, name, color, room, teacher, limit, goal });
+      S.courses.push({ id, name, color, room: '', teacher: '', limit, goal });
       slots.forEach(([day, start, end]) => S.slots.push({ id: uid(), course: id, day, start, end }));
       return id;
     };
@@ -4391,10 +4346,6 @@
     X(kim.name, 'midterm', d(-18), { grade: '74', weight: 40 });
     X(kim.name, 'final', d(24), { weight: 60 });
     X('Edebiyat', 'quiz', d(-6), { time: '09:00', place: 'A12', grade: '92' });
-    const N = (title, body, extra) => S.notes.push({ id: uid(), title, body, color: '', pinned: false, course: '', created: Date.now(), updated: Date.now(), ...extra });
-    N('Kitap listesi', 'Küçük Prens\nSimyacı\nKürk Mantolu Madonna', { color: 'lav', pinned: true, course: S.courses[3].id });
-    N('Fizik formülleri', 'F = m·a\nv = x / t\nE = m·c²', { course: fiz.id, updated: Date.now() - 86400000 });
-    N('Doğum günü fikirleri', 'kolye? fotoğraf albümü?', { color: 'pink', updated: Date.now() - 3 * 86400000 });
     for (let i = 1; i <= 10; i++) { const dd = d(-i); classesOn(dd).forEach((c) => { S.att[attKey(dd, c.id)] = i === 4 && c.c.name === 'Fizik' ? 'n' : 'y'; }); }
     const H = (name, emoji, routine, extra) => { const h = { id: uid(), name, emoji, routine, days: [0, 1, 2, 3, 4, 5, 6], log: {}, created: d(-14), minutes: 0, target: 1, ...extra }; S.habits.push(h); return h; };
     const water = H('Su iç', '💧', 'any', { target: 8, unit: 'bardak' });

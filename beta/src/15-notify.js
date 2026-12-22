@@ -74,7 +74,7 @@
       });
       if (S.settings.classRemind) classesOn(day).forEach((c) => {
         if (!c.c || !isHm(c.start)) return;
-        out.push({ key: `c-${c.id}-${day}`, at: at(day, c.start) - 10 * 60000, title: t('classSoon', { c: c.c.name, n: 10 }), body: [c.start, c.c.room].filter(Boolean).join(' · '), tab: 'school' });
+        out.push({ key: `c-${c.id}-${day}`, at: at(day, c.start) - 10 * 60000, title: t('classSoon', { c: c.c.name, n: 10 }), body: c.start, tab: 'school' });
       });
       const ms = S.settings.morning !== false && morningSummary(day);
       if (ms) out.push({ key: `m-${day}`, at: at(day, isHm(S.settings.wake) ? S.settings.wake : '08:00'), title: ms[0], body: ms[1], tab: 'today' });
@@ -168,7 +168,7 @@
       days[d] = {
         l: date.toLocaleDateString(locale(), { weekday: 'short', day: 'numeric', month: 'short' }),
         w: date.toLocaleDateString(locale(), { weekday: 'long' }),
-        c: classesOn(d).filter((c) => c.c && isHm(c.start)).map((c) => [c.start, isHm(c.end) ? c.end : minToHm(hmToMin(c.start) + 40), c.c.name, c.c.room || '']),
+        c: classesOn(d).filter((c) => c.c && isHm(c.start)).map((c) => [c.start, isHm(c.end) ? c.end : minToHm(hmToMin(c.start) + 40), c.c.name, '']),
         t: [list.length - open.length, list.length, open.slice(0, 12).map((x) => x.title), open.slice(0, 12).map((x) => x.id)],
       };
     }
@@ -268,7 +268,7 @@
     // classes: 10 minutes before, if she turned it on
     if (S.settings.classRemind) classesOn(today).forEach((c) => {
       const key = `c-${c.id}-${today}`, st = hmToMin(c.start);
-      if (!S.notified[key] && nm >= st - 10 && nm < st) fire(key, t('classSoon', { c: c.c.name, n: st - nm }), [c.start, c.c.room].filter(Boolean).join(' · '));
+      if (!S.notified[key] && nm >= st - 10 && nm < st) fire(key, t('classSoon', { c: c.c.name, n: st - nm }), c.start);
     });
     Object.keys(S.notified).forEach((k) => { if (S.notified[k] < addDays(today, -3)) { delete S.notified[k]; changed = true; } });
     if (changed) save();
